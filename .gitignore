@@ -1,0 +1,23 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# AWS Amplify Gen 3 local & generated files
+/.amplify/
+.secrets/
+amplify.local.json
+.env
+.env.*
+!.env.example
+
+# Drafts & temporary files (Disk Hygiene Rule)
+_draft/
+*.log
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json

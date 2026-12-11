@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest'
+import { OPTICAL_CHALLENGES, evaluateChallenge } from '../challenges'
+import { computeCauchyIndex, getGlassEntry } from '../glasses'
+import { decodePrescriptionFromHash, encodePrescriptionToHash, exportToZmx } from '../io'
+import { optimizePrescription } from '../optimizer'
+import { PRESET_LENSES, clonePrescription } from '../presets'
+import { analyzeOpticalSystem, computeParaxialProperties } from '../raytracer'
+
+describe('OpticBench exact optical physics engine', () => {
+  it('matches exact analytical thick-lens Lensmaker formula for EFFL and BFL', () => {
+    const singlet = PRESET_LENSES.find((p) => p.id === 'bk7-singlet')!
+    const n = getGlassEntry('N-BK7').nd
+    const R1 = 102.0
+    const R2 = -102.0
+    const d = 6.0
+
+    const invF = (n - 1) * (1 / R1 - 1 / R2 + ((n - 1) * d) / (n * R1 * R2))
+    const expectedEffl = 1 / invF
+    const expectedBfl = expectedEffl * (1 - ((n - 1) * d) / (n * R1))
+
+    const parax = computeParaxialProperties(singlet.surfaces, 'd')
+    expect(parax.effl).not.toBeNull()
+    expect(parax.bfl).not.toBeNull()
+    expect(parax.effl!).toBeCloseTo(expectedEffl, 6)
+    expect(parax.bfl!).toBeCloseTo(expectedBfl, 6)
+  })
+
+  it('produces exact zero spherical and chromatic aberration for parabolic mirror (k = -1)', () => {
+    const mirror = PRESET_LENSES.find((p) => p.id === 'parabolic-telescope')!
+    const analysis = analyzeOpticalSystem(mirror)
+
+    expect(analysis.metrics.effl).toBeCloseTo(120.0, 5)
+    expect(analysis.metrics.bfl).toBeCloseTo(-120.0, 5)
+    expect(analysis.metrics.lcaMm).toBeCloseTo(0, 8)
+    expect(analysis.metrics.rmsSpotUm).toBeLessThan(0.01)
+    expect(analysis.metrics.throughputPct).toBe(100)
+  })
+
+  it('satisfies exact Abbe number identity for custom Cauchy dispersion', () => {
+    const nd = 1.625
+    const vd = 42.5
+    const nF = computeCauchyIndex(nd, vd, 'F')
+    const nD = computeCauchyIndex(nd, vd, 'd')
+    const nC = computeCauchyIndex(nd, vd, 'C')
+
+    expect(nD).toBeCloseTo(nd, 10)
+    expect((nD - 1) / (nF - nC)).toBeCloseTo(vd, 8)
+  })
+
+  it('demonstrates dramatic chromatic correction in Fraunhofer Achromatic Doublet vs Singlet', () => {
+    const singlet = analyzeOpticalSystem(PRESET_LENSES.find((p) => p.id === 'bk7-singlet')!)
+    const doublet = analyzeOpticalSystem(PRESET_LENSES.find((p) => p.id === 'achromatic-doublet')!)
+
+    // Singlet should show significant chromatic shift (F vs C > 1.2 mm)
+    expect(Math.abs(singlet.metrics.lcaMm!)).toBeGreaterThan(1.2)
+    // Achromatic doublet should bring |LCA| far below singlet
+    expect(Math.abs(doublet.metrics.lcaMm!)).toBeLessThan(0.25)
+    expect(doublet.metrics.effl!).toBeGreaterThan(95)
+    expect(doublet.metrics.effl!).toBeLessThan(105)
+    expect(doublet.metrics.rmsSpotUm).toBeLessThan(35)
+  })
+
+  it('traces Cooke Triplet wide-field preset accurately across 0 deg and 12 deg fields', () => {
+    const triplet = PRESET_LENSES.find((p) => p.id === 'cooke-triplet')!
+    const analysis = analyzeOpticalSystem(triplet)
+
+    expect(analysis.metrics.effl!).toBeGreaterThan(45)
+    expect(analysis.metrics.effl!).toBeLessThan(55)
+    expect(analysis.metrics.throughputPct).toBeGreaterThan(85)
+    expect(analysis.metrics.offAxisRmsSpotUm).not.toBeNull()
+  })
+
+  it('discovers Coddington best-form bending factor via Damped Least-Squares optimizer', () => {
+    const singlet = clonePrescription(PRESET_LENSES.find((p) => p.id === 'bk7-singlet')!)
+    singlet.source.activeWavelengths = ['d']
+    const before = analyzeOpticalSystem(singlet)
+
+    const opt = optimizePrescription(singlet, { targetEffl: 100, maxIterations: 45 })
+    const after = analyzeOpticalSystem(opt.prescription)
+    const r1 = opt.prescription.surfaces[0].radius!
+    const r2 = opt.prescription.surfaces[1].radius!
+    const qOptimized = (r2 + r1) / (r2 - r1)
+
+    // Coddington analytical optimum for N-BK7 (n = 1.5168, p = -1) is q ≈ +0.74
+    expect(after.metrics.effl!).toBeCloseTo(100, 1)
+    expect(qOptimized).toBeGreaterThan(0.6)
+    expect(qOptimized).toBeLessThan(0.9)
+    expect(after.metrics.rmsSpotUm).toBeLessThan(before.metrics.rmsSpotUm * 0.5)
+    expect(after.metrics.rmsSpotUm).toBeLessThan(36)
+  })
+
+  for (const challenge of OPTICAL_CHALLENGES) {
+    it(`solves guided challenge ${challenge.id} physically via optimizer`, () => {
+      const p = clonePrescription(challenge.starter)
+
+      // Apply the expected educational glass choice for glass-pairing challenges
+      if (challenge.id === 'lab-3-achromatic-doublet') {
+        p.surfaces[1].material = 'N-SF5'
+      } else if (challenge.id === 'lab-6-apochromat') {
+        p.surfaces[0].material = 'CAF2'
+        p.surfaces[1].material = 'N-KZFS4'
+      }
+
+      const opt = optimizePrescription(p, {
+        targetEffl: challenge.targetEffl,
+        minimizeLca: challenge.minimizeLca,
+        maxIterations: 450
+      })
+
+      const finalAnalysis = analyzeOpticalSystem(opt.prescription)
+      const evalResult = evaluateChallenge(challenge, finalAnalysis.metrics, opt.prescription)
+
+      expect(
+        evalResult.completed,
+        `Challenge ${challenge.id} failed: ${JSON.stringify(
+          evalResult.results.map((r) => ({ id: r.id, passed: r.passed, cur: r.currentText, target: r.targetText }))
+        )} | radii=${opt.prescription.surfaces.map((s) => `${s.radius}/${s.thickness}`).join(', ')}`
+      ).toBe(true)
+    })
+  }
+
+  it('exports valid Zemax .zmx format and round-trips URL hash prescriptions losslessly', () => {
+    const doublet = PRESET_LENSES[0]
+    const zmx = exportToZmx(doublet)
+    expect(zmx).toContain('MODE SEQ')
+    expect(zmx).toContain('ENPD 25.0000')
+    expect(zmx).toContain('GLAS N-BK7')
+    expect(zmx).toContain('GLAS N-SF5')
+    expect(zmx).toContain('STOP')
+
+    const encoded = encodePrescriptionToHash(doublet)
+    const decoded = decodePrescriptionFromHash(encoded)
+    expect(decoded).not.toBeNull()
+    expect(decoded!.surfaces.length).toBe(doublet.surfaces.length)
+    expect(decoded!.surfaces[0].radius).toBe(doublet.surfaces[0].radius)
+  })
+})

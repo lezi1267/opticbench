@@ -1,0 +1,172 @@
+import { Cloud, GitFork, Globe, Play, UploadCloud } from 'lucide-react'
+import { COPY, Locale } from '../i18n'
+import { StoredDesign, isCloudBackendConfigured } from '../lib/backend'
+import { PRESET_LENSES } from '../optics/presets'
+import { analyzeOpticalSystem } from '../optics/raytracer'
+import { OpticalPrescription } from '../optics/types'
+import { MiniRayPreview } from './MiniRayPreview'
+
+interface GalleryViewProps {
+  publicDesigns: StoredDesign[]
+  loading: boolean
+  onOpenPrescription: (p: OpticalPrescription, designMeta?: StoredDesign) => void
+  onForkDesign: (design: StoredDesign) => void
+  onOpenPublishDrawer: () => void
+  theme: 'dark' | 'light'
+  locale: Locale
+}
+
+export function GalleryView({
+  publicDesigns,
+  loading,
+  onOpenPrescription,
+  onForkDesign,
+  onOpenPublishDrawer,
+  theme,
+  locale
+}: GalleryViewProps) {
+  const t = COPY[locale]
+  const cloudConfigured = isCloudBackendConfigured()
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-[var(--bg-bench)] px-5 py-7 sm:px-9">
+      <div className="mx-auto max-w-6xl">
+        <div className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-strong)] pb-5">
+          <div className="max-w-2xl">
+            <h1 className="font-serif-plate text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
+              {t.gallery.heading}
+            </h1>
+            <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">{t.gallery.subtitle}</p>
+            <div className="mt-2 inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)]">
+              <Cloud className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>{cloudConfigured ? t.gallery.cloudLive : t.gallery.localNote}</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenPublishDrawer}
+            className="flex items-center gap-1.5 bg-[var(--accent-primary)] px-4 py-2 text-xs font-semibold text-[var(--accent-primary-ink)] transition-colors hover:bg-[var(--accent-primary-hover)]"
+          >
+            <UploadCloud className="h-4 w-4" />
+            <span>{t.gallery.publishMine}</span>
+          </button>
+        </div>
+
+        {/* Community Published Designs */}
+        <section className="mb-9">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <Globe className="h-3.5 w-3.5 text-[var(--accent-emerald)]" />
+              <span>{locale === 'zh' ? '社区公开发布方案' : 'Community Published Plates'}</span>
+            </h2>
+            <span className="font-mono-num text-xs text-[var(--text-muted)]">{publicDesigns.length}</span>
+          </div>
+
+          {loading ? (
+            <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-muted)]">
+              Loading public optical designs from AWS Amplify Gen 3 PostgreSQL...
+            </div>
+          ) : publicDesigns.length === 0 ? (
+            <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-secondary)]">
+              {t.gallery.emptyPublic}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 border-l border-t border-[var(--border-strong)] md:grid-cols-2 lg:grid-cols-3">
+              {publicDesigns.map((d) => (
+                <article
+                  key={d.id}
+                  className="flex flex-col justify-between border-b border-r border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 transition-colors hover:bg-[var(--bg-elevated)]/40"
+                >
+                  <div>
+                    <MiniRayPreview prescription={d.prescription} theme={theme} />
+                    <h3 className="font-serif-plate mt-3 text-base font-semibold text-[var(--text-primary)]">
+                      {d.title}
+                    </h3>
+                    <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                      {d.author_name} · {d.prescription.surfaces.length} surfaces
+                    </div>
+                    {d.description && (
+                      <p className="mt-1.5 line-clamp-2 text-xs text-[var(--text-secondary)]">{d.description}</p>
+                    )}
+
+                    <div className="font-mono-num mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
+                      <span>EFFL {d.metrics.effl != null ? `${d.metrics.effl.toFixed(1)}mm` : '—'}</span>
+                      <span>RMS {d.metrics.rmsSpotUm != null ? `${d.metrics.rmsSpotUm.toFixed(1)}µm` : '—'}</span>
+                      <span>
+                        {d.fork_count} {t.gallery.forks}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => onOpenPrescription(d.prescription, d)}
+                      className="flex flex-1 items-center justify-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                    >
+                      <Play className="h-3 w-3" />
+                      <span>{t.gallery.openBench}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onForkDesign(d)}
+                      className="flex flex-1 items-center justify-center gap-1 bg-[var(--accent-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)]"
+                    >
+                      <GitFork className="h-3 w-3" />
+                      <span>{t.gallery.forkRemix}</span>
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Built-In Textbook Reference Plates */}
+        <section>
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+            {locale === 'zh' ? '内置经典光学教材图谱' : 'Textbook Reference Plates'}
+          </h2>
+          <div className="grid grid-cols-1 border-l border-t border-[var(--border-strong)] md:grid-cols-2 lg:grid-cols-3">
+            {PRESET_LENSES.map((p) => {
+              const m = analyzeOpticalSystem(p, { fastMode: true }).metrics
+              return (
+                <article
+                  key={p.id}
+                  className="flex flex-col justify-between border-b border-r border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 transition-colors hover:bg-[var(--bg-elevated)]/40"
+                >
+                  <div>
+                    <MiniRayPreview prescription={p} theme={theme} />
+                    <h3 className="font-serif-plate mt-3 text-base font-semibold text-[var(--text-primary)]">
+                      {locale === 'zh' && p.titleZh ? p.titleZh : p.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {locale === 'zh' && p.descriptionZh ? p.descriptionZh : p.description}
+                    </p>
+                    <div className="font-mono-num mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
+                      <span>EFFL {m.effl != null ? `${m.effl.toFixed(1)}mm` : '—'}</span>
+                      <span>{m.fNumber != null ? `F/${m.fNumber.toFixed(1)}` : '—'}</span>
+                      <span>RMS {m.rmsSpotUm.toFixed(1)}µm</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => onOpenPrescription(p)}
+                      className="flex w-full items-center justify-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-ink)]"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      <span>{t.gallery.openBench}</span>
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}

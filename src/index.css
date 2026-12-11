@@ -1,0 +1,172 @@
+@import "tailwindcss";
+
+/* Optical Monograph & Drafting Plate — Default Light Archival Vellum World */
+:root,
+[data-theme="light"] {
+  --bg-bench: #f5f2eb;
+  --bg-chrome: #eeeadf;
+  --bg-panel: #faf8f3;
+  --bg-elevated: #ede9de;
+  --bg-hover: #e5e0d3;
+  --bg-rail: #15293e;
+  --bg-rail-hover: #1e3854;
+  --bg-rail-active: #f5f2eb;
+  --ink-rail: #c3d2e2;
+  --ink-rail-muted: #7f9ab4;
+  --ink-rail-active: #15293e;
+
+  --border-subtle: #d8d1c2;
+  --border-strong: #b4ab98;
+  --text-primary: #171a1c;
+  --text-secondary: #484f56;
+  --text-muted: #70757b;
+
+  --accent-primary: #15293e;
+  --accent-primary-hover: #213e5c;
+  --accent-primary-ink: #faf8f3;
+  --accent-vermilion: #c2412d;
+  --accent-vermilion-hover: #a63423;
+  --accent-amber: #a86c12;
+  --accent-crimson: #b92b27;
+  --accent-emerald: #1e6b4b;
+
+  --selection-bg: rgba(21, 41, 62, 0.16);
+  --shadow-popover: 0 10px 26px -6px rgba(23, 26, 28, 0.2), 0 2px 6px rgba(23, 26, 28, 0.1);
+  color-scheme: light;
+}
+
+/* Optional Anodized Hardware Dark-Room Bench (Warm Matte Carbon + Brass Amber, Zero AI Slate/Neon Cyan) */
+[data-theme="dark"] {
+  --bg-bench: #141412;
+  --bg-chrome: #1a1917;
+  --bg-panel: #1f1e1b;
+  --bg-elevated: #282622;
+  --bg-hover: #32302a;
+  --bg-rail: #0e0e0c;
+  --bg-rail-hover: #1e1d1a;
+  --bg-rail-active: #e2a028;
+  --ink-rail: #b7b2a6;
+  --ink-rail-muted: #767267;
+  --ink-rail-active: #141412;
+
+  --border-subtle: #302e29;
+  --border-strong: #47443c;
+  --text-primary: #efece4;
+  --text-secondary: #b4afa3;
+  --text-muted: #827d72;
+
+  --accent-primary: #e2a028;
+  --accent-primary-hover: #cc8d1c;
+  --accent-primary-ink: #141412;
+  --accent-vermilion: #e06149;
+  --accent-vermilion-hover: #c9513b;
+  --accent-amber: #eab338;
+  --accent-crimson: #e06149;
+  --accent-emerald: #4ea87d;
+
+  --selection-bg: rgba(226, 160, 40, 0.24);
+  --shadow-popover: 0 12px 32px -6px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.45);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-chrome);
+  color: var(--text-primary);
+  font-family: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  caret-color: var(--accent-vermilion);
+}
+
+::selection {
+  background-color: var(--selection-bg);
+  color: var(--text-primary);
+}
+
+.font-serif-plate {
+  font-family: "Spectral", Georgia, "Times New Roman", serif;
+}
+
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-vermilion);
+  outline-offset: 1px;
+}
+
+/* Precision hairline scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 1px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Mechanical vernier caliper range input */
+input[type="range"].bench-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2px;
+  border-radius: 0;
+  background: var(--border-strong);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].bench-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 14px;
+  border-radius: 1px;
+  background: var(--accent-primary);
+  border: 1px solid var(--bg-panel);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+
+input[type="range"].bench-slider::-webkit-slider-thumb:hover {
+  transform: scaleY(1.12);
+  background: var(--accent-vermilion);
+}
+
+input[type="range"].bench-slider::-moz-range-thumb {
+  width: 10px;
+  height: 14px;
+  border-radius: 1px;
+  background: var(--accent-primary);
+  border: 1px solid var(--bg-panel);
+}
+
+@keyframes plateReveal {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-reveal {
+  animation: plateReveal 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

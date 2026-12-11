@@ -1,0 +1,618 @@
+import { getRefractiveIndex } from './glasses'
+import {
+  OpticalMetrics,
+  OpticalPrescription,
+  OpticalSurface,
+  RayFanSample,
+  RayPoint,
+  SpotSample,
+  SystemAnalysis,
+  TracedRay,
+  Vec3,
+  WAVELENGTHS,
+  WavelengthId
+} from './types'
+
+const EPS = 1e-11
+
+export function getSurfacePositions(surfaces: OpticalSurface[]): {
+  surfaceZ: number[]
+  imagePlaneZ: number
+} {
+  const surfaceZ: number[] = []
+  let z = 0
+  for (let i = 0; i < surfaces.length; i++) {
+    surfaceZ.push(z)
+    z += surfaces[i].thickness
+  }
+  return { surfaceZ, imagePlaneZ: z }
+}
+
+/**
+ * Exact sag z(r) for a spherical or conic optical surface centered at vertex (0,0,0).
+ */
+export function surfaceSag(radius: number | null, conic: number, r: number): number | null {
+  if (radius === null || !Number.isFinite(radius) || Math.abs(radius) > 1e8) return 0
+  const c = 1 / radius
+  const disc = 1 - (1 + conic) * c * c * r * r
+  if (disc < 0) return null
+  return (c * r * r) / (1 + Math.sqrt(disc))
+}
+
+function normalize3(v: Vec3): Vec3 {
+  const len = Math.hypot(v.x, v.y, v.z)
+  if (len < EPS) return { x: 0, y: 0, z: 1 }
+  return { x: v.x / len, y: v.y / len, z: v.z / len }
+}
+
+function dot3(a: Vec3, b: Vec3): number {
+  return a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+/**
+ * Exact 3D intersection of ray P(t) = origin + t * dir with conic surface at vertexZ:
+ *   F(x, y, z) = c*(x^2 + y^2) + c*(1+k)*z^2 - 2*z = 0 (in local vertex coords)
+ * Uses Spencer-Murty vertex-sheet criterion 1 - (1+k)*c*z >= 0 so we never snap to the back hemisphere.
+ */
+function intersectConicSurface(
+  origin: Vec3,
+  dir: Vec3,
+  vertexZ: number,
+  radius: number | null,
+  conic: number
+): { t: number; point: Vec3; normal: Vec3 } | null {
+  const px = origin.x
+  const py = origin.y
+  const pz = origin.z - vertexZ
+
+  const isFlat = radius === null || !Number.isFinite(radius) || Math.abs(radius) > 1e8
+  if (isFlat) {
+    if (Math.abs(dir.z) < EPS) return null
+    const t = -pz / dir.z
+    const point: Vec3 = {
+      x: origin.x + t * dir.x,
+      y: origin.y + t * dir.y,
+      z: vertexZ
+    }
+    const normal: Vec3 = dir.z >= 0 ? { x: 0, y: 0, z: -1 } : { x: 0, y: 0, z: 1 }
+    return { t, point, normal }
+  }
+
+  const c = 1 / radius
+  const kp1 = 1 + conic
+  const A = c * (dir.x * dir.x + dir.y * dir.y + kp1 * dir.z * dir.z)
+  const B = 2 * (c * (px * dir.x + py * dir.y + kp1 * pz * dir.z) - dir.z)
+  const C = c * (px * px + py * py + kp1 * pz * pz) - 2 * pz
+
+  let t: number | null = null
+
+  if (Math.abs(A) < 1e-13) {
+    if (Math.abs(B) < EPS) return null
+    t = -C / B
+  } else {
+    const disc = B * B - 4 * A * C
+    if (disc < 0) return null
+    const sqrtDisc = Math.sqrt(Math.max(0, disc))
+
+    // Numerically stable quadratic roots
+    const q = -0.5 * (B + (B >= 0 ? sqrtDisc : -sqrtDisc))
+    const candidates: number[] = []
+    if (Math.abs(q) > EPS) {
+      candidates.push(q / A)
+      candidates.push(C / q)
+    } else {
+      candidates.push((-B + sqrtDisc) / (2 * A))
+      candidates.push((-B - sqrtDisc) / (2 * A))
+    }
+
+    // Filter to the front vertex sheet of the conic: 1 - (1+k)*c*zLocal >= -1e-9
+    const valid = candidates.filter((cand) => {
+      if (!Number.isFinite(cand)) return false
+      const zLocal = pz + cand * dir.z
+      return 1 - kp1 * c * zLocal >= -1e-7
+    })
+
+    if (valid.length === 0) return null
+    if (valid.length === 1) {
+      t = valid[0]
+    } else {
+      // Pick the sheet intersection closest to the vertex plane / smallest |zLocal|
+      valid.sort((t1, t2) => Math.abs(pz + t1 * dir.z) - Math.abs(pz + t2 * dir.z))
+      t = valid[0]
+    }
+  }
+
+  if (t === null || !Number.isFinite(t)) return null
+
+  const lx = px + t * dir.x
+  const ly = py + t * dir.y
+  const lz = pz + t * dir.z
+
+  // Gradient of F(x, y, z) = c*(x^2 + y^2) + c*(1+k)*z^2 - 2*z
+  let normal = normalize3({
+    x: c * lx,
+    y: c * ly,
+    z: c * kp1 * lz - 1
+  })
+
+  // Orient normal to oppose incoming ray direction (dot(dir, normal) < 0)
+  if (dot3(dir, normal) > 0) {
+    normal = { x: -normal.x, y: -normal.y, z: -normal.z }
+  }
+
+  return {
+    t,
+    point: { x: lx, y: ly, z: vertexZ + lz },
+    normal
+  }
+}
+
+/**
+ * Exact paraxial ABCD ray trace for EFFL and BFL at a single wavelength.
+ * Uses signed refractive index convention (n flips sign upon reflection).
+ */
+export function computeParaxialProperties(
+  surfaces: OpticalSurface[],
+  wavelength: WavelengthId
+): {
+  effl: number | null
+  bfl: number | null
+  paraxialFocusZ: number | null
+  lastDirSign: number
+} {
+  if (surfaces.length === 0) {
+    return { effl: null, bfl: null, paraxialFocusZ: null, lastDirSign: 1 }
+  }
+
+  const { surfaceZ } = getSurfacePositions(surfaces)
+
+  // Trace paraxial marginal ray at height y = 1, slope u = 0 in air (n = +1)
+  let y = 1.0
+  let u = 0.0
+  let nCur = 1.0
+  let dirSign = 1
+
+  for (let i = 0; i < surfaces.length; i++) {
+    const s = surfaces[i]
+    const c = s.radius !== null && Number.isFinite(s.radius) && Math.abs(s.radius) < 1e8 ? 1 / s.radius : 0
+
+    if (s.material === 'MIRROR') {
+      const nNext = -nCur
+      // Paraxial refraction/reflection equation: n'*u' = n*u - y*(n' - n)*c
+      u = (nCur * u - y * (nNext - nCur) * c) / nNext
+      nCur = nNext
+      dirSign = -dirSign
+    } else {
+      const nMag = getRefractiveIndex(s, wavelength)
+      const nNext = dirSign * nMag
+      u = (nCur * u - y * (nNext - nCur) * c) / nNext
+      nCur = nNext
+    }
+
+    // Transfer to next surface vertex (except after last surface)
+    if (i < surfaces.length - 1) {
+      y = y + s.thickness * u
+    }
+  }
+
+  if (Math.abs(u) < 1e-9) {
+    return { effl: null, bfl: null, paraxialFocusZ: null, lastDirSign: dirSign }
+  }
+
+  // Distance from last surface vertex to paraxial focus along z
+  const bfl = -y / u
+  const lastVertexZ = surfaceZ[surfaces.length - 1]
+  const paraxialFocusZ = lastVertexZ + bfl
+  // Effective focal length: f = -y0 / (dirSign * u_final) so a converging lens OR concave mirror has positive EFFL
+  const effl = -1.0 / (dirSign * u)
+
+  return { effl, bfl, paraxialFocusZ, lastDirSign: dirSign }
+}
+
+/**
+ * Compute entrance pupil axial position (relative to surface 0 vertex) so off-axis chief rays aim cleanly through the stop.
+ */
+function findStopAimZ(surfaces: OpticalSurface[], surfaceZ: number[]): number {
+  const stopIdx = surfaces.findIndex((s) => s.isStop)
+  if (stopIdx <= 0) return 0
+  return surfaceZ[stopIdx]
+}
+
+/**
+ * Trace one exact 3D skew ray through the entire optical prescription up to the image plane.
+ */
+export function traceSingleRay(
+  prescription: OpticalPrescription,
+  surfaceZ: number[],
+  imagePlaneZ: number,
+  wavelength: WavelengthId,
+  fieldIndex: number,
+  fieldAngleDeg: number,
+  pupilX: number,
+  pupilY: number
+): TracedRay {
+  const surfaces = prescription.surfaces
+  const epRadius = prescription.source.entrancePupilDiameter / 2
+  const thetaRad = (fieldAngleDeg * Math.PI) / 180
+
+  const dir0 = normalize3({
+    x: 0,
+    y: Math.sin(thetaRad),
+    z: Math.cos(thetaRad)
+  })
+
+  // Launch plane is positioned nicely upstream of surface 0 for clean visual entry
+  const launchMargin = Math.max(18, epRadius * 1.1)
+  const zStart = (surfaceZ[0] ?? 0) - launchMargin
+  const stopZ = findStopAimZ(surfaces, surfaceZ)
+
+  // Aim ray so that at z = stopZ (approx entrance pupil), unrefracted ray passes through (pupilX * epRadius, pupilY * epRadius)
+  const targetX = pupilX * epRadius
+  const targetY = pupilY * epRadius
+  const dzAim = stopZ - zStart
+  const origin0: Vec3 = {
+    x: targetX - (dir0.x / dir0.z) * dzAim,
+    y: targetY - (dir0.y / dir0.z) * dzAim,
+    z: zStart
+  }
+
+  const points: RayPoint[] = [{ x: origin0.x, y: origin0.y, z: origin0.z, surfaceIndex: -1 }]
+
+  let pos = origin0
+  let dir = dir0
+  let nCurrent = 1.0
+
+  for (let i = 0; i < surfaces.length; i++) {
+    const s = surfaces[i]
+    const hit = intersectConicSurface(pos, dir, surfaceZ[i], s.radius, s.conic)
+    if (!hit) {
+      return {
+        wavelength,
+        fieldIndex,
+        fieldAngleDeg,
+        pupilX,
+        pupilY,
+        points,
+        status: 'missed',
+        clippedAtSurface: i,
+        finalDir: dir
+      }
+    }
+
+    const rHit = Math.hypot(hit.point.x, hit.point.y)
+    const cosI = Math.min(1, Math.max(-1, -dot3(dir, hit.normal)))
+    const incDeg = (Math.acos(Math.max(0, cosI)) * 180) / Math.PI
+
+    if (rHit > s.semiDiameter + 1e-6) {
+      points.push({
+        x: hit.point.x,
+        y: hit.point.y,
+        z: hit.point.z,
+        surfaceIndex: i,
+        incidenceAngleDeg: incDeg
+      })
+      return {
+        wavelength,
+        fieldIndex,
+        fieldAngleDeg,
+        pupilX,
+        pupilY,
+        points,
+        status: 'vignetted',
+        clippedAtSurface: i,
+        finalDir: dir
+      }
+    }
+
+    if (s.material === 'MIRROR') {
+      // Exact 3D reflection: D' = D - 2*(D·N)*N
+      const dDotN = dot3(dir, hit.normal)
+      const nextDir = normalize3({
+        x: dir.x - 2 * dDotN * hit.normal.x,
+        y: dir.y - 2 * dDotN * hit.normal.y,
+        z: dir.z - 2 * dDotN * hit.normal.z
+      })
+      points.push({
+        x: hit.point.x,
+        y: hit.point.y,
+        z: hit.point.z,
+        surfaceIndex: i,
+        incidenceAngleDeg: incDeg,
+        refractedAngleDeg: incDeg
+      })
+      pos = hit.point
+      dir = nextDir
+      // Medium refractive index magnitude stays unchanged in reflective space
+    } else {
+      const nNext = getRefractiveIndex(s, wavelength)
+      const mu = nCurrent / nNext
+      const sin2T = mu * mu * Math.max(0, 1 - cosI * cosI)
+
+      if (sin2T > 1.0) {
+        points.push({
+          x: hit.point.x,
+          y: hit.point.y,
+          z: hit.point.z,
+          surfaceIndex: i,
+          incidenceAngleDeg: incDeg
+        })
+        return {
+          wavelength,
+          fieldIndex,
+          fieldAngleDeg,
+          pupilX,
+          pupilY,
+          points,
+          status: 'tir',
+          clippedAtSurface: i,
+          finalDir: dir
+        }
+      }
+
+      const cosT = Math.sqrt(Math.max(0, 1 - sin2T))
+      const factor = mu * cosI - cosT
+      const nextDir = normalize3({
+        x: mu * dir.x + factor * hit.normal.x,
+        y: mu * dir.y + factor * hit.normal.y,
+        z: mu * dir.z + factor * hit.normal.z
+      })
+      const refDeg = (Math.acos(Math.min(1, cosT)) * 180) / Math.PI
+
+      points.push({
+        x: hit.point.x,
+        y: hit.point.y,
+        z: hit.point.z,
+        surfaceIndex: i,
+        incidenceAngleDeg: incDeg,
+        refractedAngleDeg: refDeg
+      })
+
+      pos = hit.point
+      dir = nextDir
+      nCurrent = nNext
+    }
+  }
+
+  // Intersect flat image plane at z = imagePlaneZ
+  if (Math.abs(dir.z) > EPS) {
+    const tImg = (imagePlaneZ - pos.z) / dir.z
+    if (Number.isFinite(tImg) && Math.abs(tImg) < 50000) {
+      points.push({
+        x: pos.x + tImg * dir.x,
+        y: pos.y + tImg * dir.y,
+        z: imagePlaneZ,
+        surfaceIndex: surfaces.length
+      })
+    }
+  }
+
+  return {
+    wavelength,
+    fieldIndex,
+    fieldAngleDeg,
+    pupilX,
+    pupilY,
+    points,
+    status: 'ok',
+    finalDir: dir
+  }
+}
+
+/**
+ * Full real-time optical system evaluation:
+ *   1. 2D meridional ray fan for canvas visualization
+ *   2. Exact paraxial EFFL, BFL, F/#, NA, Airy radius, LCA
+ *   3. Real marginal ray LSA
+ *   4. 2D hexapolar/grid pupil sampling for exact RMS spot radius & Spot Diagram
+ *   5. Transverse Ray Aberration Fan Δy'(py)
+ *   6. Analytic best-focus image plane distance
+ */
+export function analyzeOpticalSystem(
+  prescription: OpticalPrescription,
+  options?: { fastMode?: boolean }
+): SystemAnalysis {
+  const { surfaces, source } = prescription
+  const { surfaceZ, imagePlaneZ } = getSurfacePositions(surfaces)
+  const activeWavelengths = source.activeWavelengths.length > 0 ? source.activeWavelengths : (['d'] as WavelengthId[])
+  const fields = source.fieldAnglesDeg.length > 0 ? source.fieldAnglesDeg : [0]
+
+  // 1. Paraxial properties at d, F, C
+  const paraxD = computeParaxialProperties(surfaces, 'd')
+  const paraxF = computeParaxialProperties(surfaces, 'F')
+  const paraxC = computeParaxialProperties(surfaces, 'C')
+
+  const effl = paraxD.effl
+  const bfl = paraxD.bfl
+  const fNumber = effl !== null && source.entrancePupilDiameter > 0 ? Math.abs(effl) / source.entrancePupilDiameter : null
+  const na = fNumber !== null && fNumber > 0 ? 1 / (2 * fNumber) : null
+  const airyRadiusUm = fNumber !== null ? 1.22 * (WAVELENGTHS.d.nm / 1000) * fNumber : null
+
+  // Longitudinal Chromatic Aberration (C focus minus F focus, mm)
+  const lcaMm =
+    paraxC.paraxialFocusZ !== null && paraxF.paraxialFocusZ !== null
+      ? paraxC.paraxialFocusZ - paraxF.paraxialFocusZ
+      : null
+
+  // Real marginal ray LSA at d-line (on-axis ray at pupilY = 0.96)
+  let lsaMm: number | null = null
+  const marginalRay = traceSingleRay(prescription, surfaceZ, imagePlaneZ, 'd', 0, 0, 0, 0.96)
+  if (marginalRay.status === 'ok' && marginalRay.points.length >= 2 && paraxD.paraxialFocusZ !== null) {
+    const pLastOptical = marginalRay.points[marginalRay.points.length - 2]
+    const dFinal = marginalRay.finalDir
+    if (Math.abs(dFinal.y) > 1e-8) {
+      const zMarginalCross = pLastOptical.z - (pLastOptical.y * dFinal.z) / dFinal.y
+      lsaMm = zMarginalCross - paraxD.paraxialFocusZ
+    }
+  }
+
+  // 2. 2D layout rays (meridional fan)
+  const rays2D: TracedRay[] = []
+  const rayCount = Math.max(3, Math.min(25, source.rayCount))
+  if (!options?.fastMode) {
+    for (let fi = 0; fi < fields.length; fi++) {
+      const angle = fields[fi]
+      for (const wl of activeWavelengths) {
+        for (let r = 0; r < rayCount; r++) {
+          const py = rayCount === 1 ? 0 : -1 + (2 * r) / (rayCount - 1)
+          rays2D.push(traceSingleRay(prescription, surfaceZ, imagePlaneZ, wl, fi, angle, 0, py * 0.96))
+        }
+      }
+    }
+  }
+
+  // 3. 2D Pupil grid sampling for Spot Diagram, RMS spot radius & Best Focus computation
+  const gridRadius = options?.fastMode ? 3 : 5
+  const pupilCoords: Array<{ px: number; py: number }> = []
+  for (let gx = -gridRadius; gx <= gridRadius; gx++) {
+    for (let gy = -gridRadius; gy <= gridRadius; gy++) {
+      const px = (gx / gridRadius) * 0.96
+      const py = (gy / gridRadius) * 0.96
+      if (px * px + py * py <= 0.96 * 0.96 + 1e-6) {
+        pupilCoords.push({ px, py })
+      }
+    }
+  }
+
+  const spotSamples: SpotSample[] = []
+  const centroidYUmByField: number[] = []
+  let totalTraced = 0
+  let totalOk = 0
+
+  // For analytic best focus (on-axis rays minimizing sum of squared transverse errors)
+  let bestFocusNum = 0
+  let bestFocusDen = 0
+
+  let onAxisRms = 9999
+  let maxOffAxisRms: number | null = null
+
+  for (let fi = 0; fi < fields.length; fi++) {
+    const angle = fields[fi]
+    const fieldHits: Array<{ xMm: number; yMm: number; wl: WavelengthId }> = []
+
+    for (const wl of activeWavelengths) {
+      for (const { px, py } of pupilCoords) {
+        totalTraced++
+        const ray = traceSingleRay(prescription, surfaceZ, imagePlaneZ, wl, fi, angle, px, py)
+        if (ray.status === 'ok' && ray.points.length >= 2) {
+          totalOk++
+          const pImg = ray.points[ray.points.length - 1]
+          fieldHits.push({ xMm: pImg.x, yMm: pImg.y, wl })
+
+          if (fi === 0 && Math.abs(ray.finalDir.z) > 1e-6) {
+            // Exact least-squares axial shift dz minimizing sum((x + sx*dz)^2 + (y + sy*dz)^2)
+            const sx = ray.finalDir.x / ray.finalDir.z
+            const sy = ray.finalDir.y / ray.finalDir.z
+            const w = WAVELENGTHS[wl].weight
+            bestFocusNum += w * (pImg.x * sx + pImg.y * sy)
+            bestFocusDen += w * (sx * sx + sy * sy)
+          }
+        }
+      }
+    }
+
+    if (fieldHits.length === 0) {
+      centroidYUmByField.push(0)
+      if (fi === 0) onAxisRms = 9999
+      else maxOffAxisRms = Math.max(maxOffAxisRms ?? 0, 9999)
+      continue
+    }
+
+    // Centroid (chief reference) for this field
+    let sumX = 0
+    let sumY = 0
+    for (const h of fieldHits) {
+      sumX += h.xMm
+      sumY += h.yMm
+    }
+    const cx = sumX / fieldHits.length
+    const cy = sumY / fieldHits.length
+    centroidYUmByField.push(cy * 1000)
+
+    let sumR2 = 0
+    for (const h of fieldHits) {
+      const dxUm = (h.xMm - cx) * 1000
+      const dyUm = (h.yMm - cy) * 1000
+      sumR2 += dxUm * dxUm + dyUm * dyUm
+      if (!options?.fastMode) {
+        spotSamples.push({ xUm: dxUm, yUm: dyUm, wavelength: h.wl, fieldIndex: fi })
+      }
+    }
+    const rmsUm = Math.sqrt(sumR2 / fieldHits.length)
+    if (fi === 0) {
+      onAxisRms = rmsUm
+    } else {
+      maxOffAxisRms = maxOffAxisRms === null ? rmsUm : Math.max(maxOffAxisRms, rmsUm)
+    }
+  }
+
+  // Analytic best-focus last thickness
+  let bestFocusThickness: number | null = null
+  if (surfaces.length > 0 && bestFocusDen > 1e-10) {
+    const dzOpt = -bestFocusNum / bestFocusDen
+    const candidate = surfaces[surfaces.length - 1].thickness + dzOpt
+    if (Number.isFinite(candidate) && Math.abs(candidate) < 5000) {
+      bestFocusThickness = candidate
+    }
+  }
+
+  // 4. Transverse Ray Aberration Fan Δy'(py) for primary field (and first off-axis field)
+  const rayFan: RayFanSample[] = []
+  if (!options?.fastMode) {
+    const fanSteps = 21
+    for (let fi = 0; fi < fields.length; fi++) {
+      const angle = fields[fi]
+      // Chief ray reference at d-line
+      const chiefD = traceSingleRay(prescription, surfaceZ, imagePlaneZ, 'd', fi, angle, 0, 0)
+      const chiefY =
+        chiefD.status === 'ok' && chiefD.points.length > 0
+          ? chiefD.points[chiefD.points.length - 1].y
+          : (centroidYUmByField[fi] ?? 0) / 1000
+
+      for (const wl of activeWavelengths) {
+        for (let k = 0; k < fanSteps; k++) {
+          const py = -0.96 + (1.92 * k) / (fanSteps - 1)
+          const r = traceSingleRay(prescription, surfaceZ, imagePlaneZ, wl, fi, angle, 0, py)
+          if (r.status === 'ok' && r.points.length > 0) {
+            const yImg = r.points[r.points.length - 1].y
+            rayFan.push({
+              pupilPy: py / 0.96,
+              deltaYUm: (yImg - chiefY) * 1000,
+              wavelength: wl,
+              fieldIndex: fi
+            })
+          }
+        }
+      }
+    }
+  }
+
+  const totalTrackMm =
+    surfaces.length === 0 ? 0 : Math.abs(imagePlaneZ - (surfaceZ[0] ?? 0))
+
+  const metrics: OpticalMetrics = {
+    effl,
+    bfl,
+    fNumber,
+    na,
+    rmsSpotUm: Number.isFinite(onAxisRms) ? onAxisRms : 9999,
+    offAxisRmsSpotUm: maxOffAxisRms,
+    airyRadiusUm,
+    lsaMm,
+    lcaMm,
+    totalTrackMm,
+    throughputPct: totalTraced > 0 ? (totalOk / totalTraced) * 100 : 0,
+    imagePlaneZ,
+    paraxialFocusZ: paraxD.paraxialFocusZ,
+    bestFocusThickness,
+    surfaceCount: surfaces.length
+  }
+
+  return {
+    surfaceZ,
+    rays2D,
+    metrics,
+    spotSamples,
+    rayFan,
+    centroidYUmByField
+  }
+}

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="4" fill="#15293E" />
+  <path d="M6 21 H25 L57 32" stroke="#7CC0F5" stroke-width="2.1" stroke-linecap="square" />
+  <path d="M6 32 H57" stroke="#F0C35E" stroke-width="2.1" stroke-linecap="square" />
+  <path d="M6 43 H25 L57 32" stroke="#EA7B6A" stroke-width="2.1" stroke-linecap="square" />
+  <path
+    d="M27 11 C34 21 34 43 27 53 C20 43 20 21 27 11 Z"
+    fill="rgba(245, 242, 235, 0.22)"
+    stroke="#F5F2EB"
+    stroke-width="2"
+  />
+  <circle cx="57" cy="32" r="2.6" fill="#F5F2EB" />
+</svg>
