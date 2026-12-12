@@ -4,7 +4,7 @@
 > **Stack:** Vite + React 19 + TypeScript + Tailwind CSS v4 · **AWS Amplify Gen 3** (Managed Hosting + Managed PostgreSQL + Auth + Row Level Security)
 > **Live Demo:** _Updating upon AWS Amplify Gen 3 `us-east-2` deploy (`preview` → `production`)_ · **Running Cost:** **\$0.00 / month** (Amplify Gen 3 Basic Plan)
 
-**OpticBench** brings real, physically exact optical engineering out of \$5,000+ Windows-only desktop CAD licenses and into a free, instant, zero-install browser laboratory for physics students, university optics courses, and engineers worldwide.
+**OpticBench** brings real, physically exact optical engineering out of \$5,000+ Windows-only desktop CAD licenses and into a free, instant, zero-install browser laboratory for **K-12 students, science classrooms, university optics courses, and engineers worldwide**.
 
 ---
 
@@ -19,10 +19,10 @@ OpticBench closes that gap with real physics, disciplined scientific UI, and ful
 - **Zero-Barrier 60 fps Physics Engine (`src/optics/`):** Exact 3D vector ray–conic surface intersection ($z(r) = \frac{c r^2}{1 + \sqrt{1 - (1+k)c^2 r^2}}$) using Spencer–Murty vertex selection and Citardauq root stability, exact 3D Snell refraction & mirror reflection, Total Internal Reflection (TIR) & aperture vignetting checks, and real Fraunhofer **F (486.1 nm) / d (587.6 nm) / C (656.3 nm)** dispersion across **21 real optical materials** (`N-BK7`, `N-SF5`, `N-SK16`, `N-F2`, `N-FK51A`, `CaF2`, `N-KZFS4`, optical polymers, plus continuous custom $n_d / V_d$ Cauchy glass).
 - **Synchronous Browser DLS Auto-Optimizer:** True **Levenberg–Marquardt Damped Least-Squares (DLS)** optimizer with uniform 2D circular pupil residual vectors, EFFL/LCA operands, finite-difference Jacobian, and partial-pivoting Gaussian elimination — converging to textbook Coddington best-form bending in **~11 ms**.
 - **Optical Monograph & Drafting Plate UI:** Warm archival vellum drafting bench (`#F5F2EB`) + Prussian Navy vertical rail (`#15293E`), ISO 10110 diagonal glass cross-hatching, multi-field angle editor (`0°`, `0°/7°/14°`, `±10°`, custom `-45°..+45°`), Blank Optical Bench + quick-insert optical elements (`+ Singlet`, `+ Doublet`, `+ Mirror`, `+ Surface`), Zemax-style Lens Data Editor (LDE) with Vernier fine-tuner, **Spot Diagram** (with Airy disk), **Transverse Ray Fan**, clickable **Abbe Glass Map**, and **Before/After Ghost Ray Overlay**.
-- **Built for Beginners & Classrooms:**
-  - **Strict 8-Step Guided Project Walkthrough:** Guides newcomers step-by-step from a Blank Optical Rail to designing, optimizing, field-testing, saving, and exporting a 100 mm Achromatic Telescope Objective.
-  - **18 Bilingual (`EN` / `中文`) One-Click Concept Cards:** Click any metric or parameter (`EFFL`, `BFL`, `F/#`, `RMS`, `Airy Disk`, `LCA`, `LSA`, `Conic k`, `Abbe Vd`, `Field Angle`, etc.) for plain-language explanations, formulas, and hands-on intuition.
-  - **6 Physics-Graded Optical Labs:** Deterministic real-ray verification covering Focus Calibration, Coddington Lens Bending, Fraunhofer Achromatic Doublets, Fast F/1.5 Aspherics, Parabolic Mirrors, and Fluorite Apochromats.
+- **Built for K-12 Classrooms & University Labs Alike (Dual Mode):**
+  - **Explorer Mode (`?mode=explore` for K-12 & Curious Beginners):** Plain-language metrics (`Focal Length`, `Clarity`, `Rainbow Edge`), a dynamic **Live Physics Storyteller**, 6 everyday optical models—including a **physically exact Nearsighted Eye + Concave Eyeglasses Simulator** (`Retina` plane focus shift!), **Magnifying Glass**, **Rainbow Crystal (`N-SF6`)**, **Solar Cooker Mirror**, **Star Telescope**, and **Camera Wide-Angle Lens**—plus a **5-Mission Junior Optics Explorer** adventure.
+  - **Engineer Mode (University & Optical CAD):** Strict 8-Step Guided Telescope Project, Zemax-style Lens Data Editor, and **6 Deterministically Physics-Graded Optical Labs**.
+  - **18 Bilingual (`EN` / `中文`) One-Click Concept Cards with Everyday Analogies:** Every metric opens a plain-language everyday metaphor, formal explanation, equation, and hands-on tip.
 - **Full-Stack AWS Amplify Gen 3 Backend:** Email/password auth (`@aws-amplifygen3/backend-client-js`), Managed PostgreSQL with strict Row Level Security (`migrations/20261211132000_init_opticbench.sql`), personal Saved Benches, Before/After Snapshots, public Community Gallery with 1-click **Fork & Remix**, cloud-synced lab progress, graceful Local Sandbox fallback when signed out, and industry-standard **Zemax `.zmx` / CSV / JSON / PNG** export.
 
 ---
@@ -55,7 +55,7 @@ flowchart LR
 
 ## Verified Optical Physics Benchmarks (`pnpm test`)
 
-Every claim is backed by automated Vitest benchmarks (`src/optics/__tests__/raytracer.test.ts` and `src/optics/__tests__/walkthrough.test.ts`, **16/16 passing**):
+Every claim is backed by automated Vitest benchmarks (`src/optics/__tests__/raytracer.test.ts`, `walkthrough.test.ts`, and `k12.test.ts`, **20/20 passing**):
 
 | Benchmark | Theoretical Value | OpticBench Engine | Error / Result |
 |---|---:|---:|---:|
@@ -64,7 +64,7 @@ Every claim is backed by automated Vitest benchmarks (`src/optics/__tests__/rayt
 | Custom Cauchy Abbe Identity $(n_d - 1)/(n_F - n_C)$ | Exact $V_d$ | Exact $V_d$ | `< 1e-8` |
 | Coddington Best-Form Singlet (`LM-DLS` from symmetric start) | $q \approx 0.7397$ (thin-lens) | $q = 0.7184$, RMS `144.3 → 32.9 µm` | Converged in `11.2 ms` (20 iter) |
 | Fraunhofer Achromatic Doublet (`N-BK7` + `N-SF5`) | `EFFL = 100 mm`, `LCA ≈ 0` | `100.00 mm`, `LCA = 0.000 mm`, `RMS = 7.82 µm` | Diffraction-grade |
-| 6 Guided Optical Labs + 8-Step Walkthrough State Machine | Deterministic physics pass + strict sequence | All 6 labs solvable (< 20 ms) + anti-skip verified | **16/16 Vitest PASS** |
+| 6 Guided Optical Labs + K-12 Models + 8-Step Walkthrough | Deterministic physics pass + Myopia Retina fix + anti-skip | All 6 labs (< 20 ms), Myopia `1596 → 223 µm` on Retina | **20/20 Vitest PASS** |
 
 ---
 
@@ -78,7 +78,7 @@ Every claim is backed by automated Vitest benchmarks (`src/optics/__tests__/rayt
 ### Install, Test & Run Locally
 ```bash
 pnpm install
-pnpm test        # Runs all 16 Vitest optical physics, DLS, challenge & walkthrough tests
+pnpm test        # Runs all 20 Vitest optical physics, K-12 myopia/dispersion, DLS & walkthrough tests
 pnpm run build   # TypeScript strict check + Vite production bundle (dist/)
 pnpm run dev     # Starts local dev server (works immediately in Local Sandbox mode)
 ```

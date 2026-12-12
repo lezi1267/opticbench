@@ -251,6 +251,172 @@ export const PRESET_LENSES: OpticalPrescription[] = [
   }
 ]
 
+/**
+ * Everyday K-12 science & classroom optical presets (100% real 3D Snell physics, zero cartoons).
+ */
+export const K12_PRESETS: OpticalPrescription[] = [
+  {
+    id: 'magnifying-glass',
+    title: 'Magnifying Glass (Sunlight Focus)',
+    titleZh: '放大镜聚太阳光（凸透镜聚焦）',
+    description:
+      'Classic thick convex glass lens (N-BK7). Slide the screen closer to ~60 mm to gather parallel sunlight into a blazing hot pinpoint.',
+    descriptionZh:
+      '生活中最常见的厚凸透镜（N-BK7 玻璃）。把屏幕滑到约 60 mm 处，就能把平行太阳光汇聚成一个发烫的小亮点！',
+    category: 'singlet',
+    source: {
+      entrancePupilDiameter: 26,
+      fieldAnglesDeg: [0],
+      rayCount: 9,
+      activeWavelengths: ['F', 'd', 'C']
+    },
+    surfaces: [
+      {
+        id: 'mg-1',
+        label: 'Magnifier Front',
+        radius: 65,
+        thickness: 10,
+        semiDiameter: 18,
+        conic: 0,
+        material: 'N-BK7',
+        isStop: true,
+        varRadius: true
+      },
+      {
+        id: 'mg-2',
+        label: 'Magnifier Rear',
+        radius: -65,
+        thickness: 76,
+        semiDiameter: 18,
+        conic: 0,
+        material: 'AIR',
+        varRadius: true,
+        varThickness: true
+      }
+    ]
+  },
+  {
+    id: 'myopia-eye',
+    title: 'Nearsighted Eye & Concave Glasses',
+    titleZh: '近视眼与凹透镜眼镜矫正',
+    description:
+      'Classroom eye model (2x scale). Without glasses, distant light focuses 9 mm in front of the retina (blurry). Put on concave glasses to push focus right onto the retina!',
+    descriptionZh:
+      '2 倍放大眼球教学模型：不戴眼镜时，远处光线提前聚在视网膜前方约 9 mm（看东西模糊）；戴上凹透镜眼镜后，光线微微发散再聚焦，清晰点正好落回视网膜！',
+    category: 'custom',
+    source: {
+      entrancePupilDiameter: 16,
+      fieldAnglesDeg: [0],
+      rayCount: 9,
+      activeWavelengths: ['F', 'd', 'C']
+    },
+    surfaces: [
+      {
+        id: 'eye-g1',
+        label: 'Eyeglass Front',
+        radius: null,
+        thickness: 3,
+        semiDiameter: 18,
+        conic: 0,
+        material: 'N-BK7',
+        varRadius: false
+      },
+      {
+        id: 'eye-g2',
+        label: 'Eyeglass Rear',
+        radius: null,
+        thickness: 22,
+        semiDiameter: 18,
+        conic: 0,
+        material: 'AIR',
+        varRadius: true
+      },
+      {
+        id: 'eye-c1',
+        label: 'Eye Lens Front',
+        radius: 36,
+        thickness: 8,
+        semiDiameter: 14,
+        conic: 0,
+        material: 'PMMA',
+        isStop: true,
+        varRadius: false
+      },
+      {
+        id: 'eye-c2',
+        label: 'Eye Lens Rear',
+        radius: -36,
+        thickness: 43.8,
+        semiDiameter: 14,
+        conic: 0,
+        material: 'AIR',
+        varRadius: false,
+        varThickness: false
+      }
+    ]
+  },
+  {
+    id: 'rainbow-crystal',
+    title: 'Rainbow Crystal Lens (Color Dispersion)',
+    titleZh: '彩虹水晶镜（为什么会产生彩虹色散）',
+    description:
+      'Ultra-high-dispersion dense flint glass (N-SF6, Vd = 25). Blue light bends dramatically harder than red light, visibly splitting colors by over 2 mm!',
+    descriptionZh:
+      '高色散重火石水晶玻璃（N-SF6，阿贝数 25）：玻璃对蓝光的弯折力远大于红光，蓝红焦点直接错开 2 mm 以上，肉眼就能看见彩虹分离原理！',
+    category: 'singlet',
+    source: {
+      entrancePupilDiameter: 26,
+      fieldAnglesDeg: [0],
+      rayCount: 9,
+      activeWavelengths: ['F', 'd', 'C']
+    },
+    surfaces: [
+      {
+        id: 'rb-1',
+        label: 'Crystal Front',
+        radius: 110,
+        thickness: 10,
+        semiDiameter: 18,
+        conic: 0,
+        material: 'N-SF6',
+        isStop: true,
+        varRadius: true
+      },
+      {
+        id: 'rb-2',
+        label: 'Crystal Rear',
+        radius: -110,
+        thickness: 65.5,
+        semiDiameter: 18,
+        conic: 0,
+        material: 'AIR',
+        varRadius: true,
+        varThickness: true
+      }
+    ]
+  }
+]
+
+export function isMyopiaEyeModel(p: OpticalPrescription): boolean {
+  return p.id === 'myopia-eye' && p.surfaces.length >= 4 && p.surfaces[0].id === 'eye-g1'
+}
+
+export function isMyopiaGlassesWearing(p: OpticalPrescription): boolean {
+  if (!isMyopiaEyeModel(p)) return false
+  const rear = p.surfaces[1]
+  return rear.radius !== null && rear.radius > 30 && rear.radius < 400
+}
+
+export function applyMyopiaGlasses(p: OpticalPrescription, wearGlasses: boolean): OpticalPrescription {
+  const next = clonePrescription(p)
+  if (next.surfaces.length >= 2) {
+    next.surfaces[0].radius = null
+    // Plano-concave N-BK7 lens: R2 = +76 mm (f ≈ -147 mm) shifts focus ~9 mm backward right onto the retina!
+    next.surfaces[1].radius = wearGlasses ? 76 : null
+  }
+  return next
+}
+
 export function createBlankPrescription(): OpticalPrescription {
   return {
     id: `blank-${Date.now()}`,

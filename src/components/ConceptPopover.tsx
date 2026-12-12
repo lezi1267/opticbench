@@ -1,4 +1,4 @@
-import { BookOpen, Sparkles, X } from 'lucide-react'
+import { BookOpen, Lightbulb, Sparkles, X } from 'lucide-react'
 import { Locale } from '../i18n'
 import { ConceptId, GLOSSARY_ORDER, OPTICAL_CONCEPTS } from '../optics/glossary'
 
@@ -42,6 +42,16 @@ export function ConceptPopover({ activeConcept, onSelectConcept, locale }: Conce
       <p className="mt-2.5 text-xs font-semibold text-[var(--accent-primary)]">
         {isZh ? concept.shortZh : concept.short}
       </p>
+
+      <div className="mt-2.5 flex items-start gap-2 border border-[var(--accent-amber)]/35 bg-[var(--accent-amber)]/8 px-2.5 py-2 text-[11px] text-[var(--text-primary)]">
+        <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-amber)]" />
+        <div className="leading-relaxed">
+          <span className="font-semibold text-[var(--accent-amber)]">
+            {isZh ? '生活小比喻：' : 'Everyday Analogy: '}
+          </span>
+          {isZh ? concept.analogyZh : concept.analogy}
+        </div>
+      </div>
 
       <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
         {isZh ? concept.explanationZh : concept.explanation}

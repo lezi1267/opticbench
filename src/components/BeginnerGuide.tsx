@@ -63,7 +63,9 @@ export function BeginnerGuide({
   onOpenConcept,
   locale
 }: BeginnerGuideProps) {
-  const [viewingIdx, setViewingIdx] = useState(0)
+  const [viewingIdx, setViewingIdx] = useState(() =>
+    Math.max(0, Math.min(TOTAL_WALKTHROUGH_STEPS, completedCount))
+  )
   const prevCompletedRef = useRef(completedCount)
   const viewingIdxRef = useRef(viewingIdx)
   const autoAdvanceTimerRef = useRef<number | null>(null)

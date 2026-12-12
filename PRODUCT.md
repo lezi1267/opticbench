@@ -8,7 +8,7 @@ web
 
 ## Users
 
-- **Primary:** Physics and optical engineering beginners, university students, and self-learners who want hands-on intuition for real lens design without paying for expensive Windows-only Zemax OpticStudio licenses.
+- **Primary:** Elementary, middle, and high school students (K-12) discovering everyday optics (magnifying glass, nearsighted eye + concave glasses, rainbows, mirrors) alongside university students and self-learners learning real lens design without \$5,000 Windows-only Zemax OpticStudio licenses.
 - **Secondary:** AWS "Amplify Your Ideas" hackathon judges (software/cloud engineers unfamiliar with optical jargon) and optical engineers prototyping prescriptions or exporting `.zmx` files.
 
 ## Product Purpose
@@ -28,7 +28,7 @@ Unlike cartoonish thin-lens classroom applets or \$5,000 Windows-only desktop op
 ## Capabilities and Constraints
 
 - Vite + React 19 + TypeScript + Tailwind CSS v4 frontend paired with AWS Amplify Gen 3 (`amplify.jsonc`, `@aws-amplifygen3/backend-client-js`, Managed PostgreSQL + Auth + strict RLS) on the Basic free tier (`$0.00/mo`) in `us-east-2`.
-- Pure client-side optical engine (`src/optics/`) verified by 16 Vitest unit tests (optical physics, LM-DLS optimizer, challenges & walkthrough state machine); must stay live and fully functional even when signed out (Local Sandbox mode).
+- Pure client-side optical engine (`src/optics/`) verified by 20 Vitest unit tests (optical physics, K-12 myopia/rainbow models, LM-DLS optimizer, challenges & walkthrough state machine); must stay live and fully functional even when signed out (Local Sandbox mode).
 - Must feel authentically crafted like real optical / scientific / editorial-technical software — explicitly avoiding generic "AI dark slate + neon cyan + rounded card grid" SaaS aesthetics.
 
 ## Brand Commitments

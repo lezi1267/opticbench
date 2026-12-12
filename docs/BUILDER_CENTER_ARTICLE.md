@@ -22,10 +22,11 @@ Students learning geometric optics and lens design face a frustrating cliff:
 1. **Introductory web applets** rely on ideal thin-lens approximations ($1/f = 1/s + 1/s'$) that hide spherical aberration, chromatic focal shift, glass dispersion, and compound doublet trade-offs.
 2. **Real optical CAD tools** (such as Zemax OpticStudio) cost thousands of dollars per seat, are locked to Windows, and overwhelm newcomers with unguided spreadsheets and cryptic jargon (`EFFL`, `BFL`, `LCA`, `LSA`, `Conic k`, `Abbe Vd`).
 
-OpticBench eliminates both the **financial barrier** and the **learning cliff**:
+OpticBench eliminates both the **financial barrier** and the **learning cliff** across **K-12 classrooms and university labs**:
+- **Dual Audience Modes (`Explore` for K-12 vs `Engineer` for University/Pro):** Teachers can share `/?mode=explore` straight to elementary and middle school classrooms—switching to plain-language metrics (`Focal Length`, `Clarity`, `Rainbow Edge`), a dynamic **Live Physics Storyteller**, a **5-Mission Junior Optics Explorer** adventure, and 6 everyday optical models including a **physically exact Nearsighted Eye + Concave Glasses simulator** (watching focus jump from 10 mm in front of the retina right onto the retina as you adjust prescription strength!). One click upgrades curious learners to full Engineer Mode.
 - **Zero-barrier entry:** Anyone can open the URL—without even creating an account—and drag lens curvatures, thicknesses, field angles, and Schott glasses at 60 fps.
-- **Strict 8-Step Guided Project:** Walks a complete beginner from a Blank Optical Rail to building, diagnosing, DLS-optimizing, field-testing, saving, and exporting a diffraction-grade 100 mm Achromatic Telescope Objective.
-- **18 Bilingual (`EN` / `中文`) One-Click Concept Popovers:** Clicking any metric or parameter opens a plain-language explanation with the underlying equation and hands-on intuition.
+- **Strict 8-Step Guided Project (Engineer Mode):** Walks a complete beginner from a Blank Optical Rail to building, diagnosing, DLS-optimizing, field-testing, saving, and exporting a diffraction-grade 100 mm Achromatic Telescope Objective.
+- **18 Bilingual (`EN` / `中文`) One-Click Concept Popovers:** Clicking any metric or parameter opens an **Everyday Analogy** alongside the formal explanation, equation, and hands-on tip.
 - **6 Deterministically Graded Optical Labs:** Real ray-tracing verification for Focus Calibration, Coddington Best-Form Bending, Fraunhofer Doublets, Fast F/1.5 Aspherics, Parabolic Mirrors, and Fluorite Apochromats.
 
 ---
@@ -41,7 +42,7 @@ We replaced it with a true **Levenberg–Marquardt Damped Least-Squares (LM-DLS)
 - On-axis **RMS spot radius collapsed from `144.31 µm` to `32.86 µm`**;
 - On a Fraunhofer `N-BK7 + N-SF5` doublet, LM-DLS locked `EFFL = 100.00 mm`, collapsed longitudinal chromatic aberration to **`LCA = 0.000 mm`**, and dropped `RMS` to **`7.82 µm`**, while leaving dashed **ghost rays** behind so students literally watch chromatic blur disappear.
 
-All 16 automated Vitest checks (`src/optics/__tests__/raytracer.test.ts` and `walkthrough.test.ts`) verify analytical textbook accuracy down to `< 1e-13 mm` on thick-lens Lensmaker formulas and exact zero spherical/chromatic aberration on a `k = -1` parabolic mirror.
+All 20 automated Vitest checks (`src/optics/__tests__/raytracer.test.ts`, `walkthrough.test.ts`, and `k12.test.ts`) verify analytical textbook accuracy down to `< 1e-13 mm` on thick-lens Lensmaker formulas, exact zero spherical/chromatic aberration on a `k = -1` parabolic mirror, and exact retina-plane myopia correction (`RMS 1596 → 223 µm`).
 
 ---
 

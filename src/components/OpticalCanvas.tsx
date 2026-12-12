@@ -20,6 +20,7 @@ interface OpticalCanvasProps {
   selectedSurfaceIndex: number
   onSelectSurface: (index: number) => void
   onUserZoomFocus?: () => void
+  imagePlaneLabel?: string
   theme: 'dark' | 'light'
   locale: Locale
 }
@@ -80,6 +81,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     selectedSurfaceIndex,
     onSelectSurface,
     onUserZoomFocus,
+    imagePlaneLabel = 'IMG',
     theme,
     locale
   },
@@ -457,7 +459,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     ctx.fillStyle = isDark ? '#B4AFA3' : '#171A1C'
     ctx.font = '600 10px "JetBrains Mono", monospace'
     ctx.textAlign = 'center'
-    ctx.fillText('IMG', imgTop.sx, imgTop.sy - 8)
+    ctx.fillText(imagePlaneLabel, imgTop.sx, imgTop.sy - 8)
 
     if (analysis.metrics.paraxialFocusZ !== null) {
       const fPt = worldToScreen(analysis.metrics.paraxialFocusZ, 0)
@@ -605,6 +607,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     ghostAnalysis,
     showGhost,
     selectedSurfaceIndex,
+    imagePlaneLabel,
     worldToScreen,
     screenToWorld
   ])
