@@ -93,12 +93,6 @@ function getAudienceParamFromUrl(): AudienceMode | null {
 function getInitialAudienceMode(): AudienceMode {
   const fromUrl = getAudienceParamFromUrl()
   if (fromUrl) return fromUrl
-  try {
-    const saved = localStorage.getItem(AUDIENCE_STORAGE_KEY)
-    if (saved === 'explorer' || saved === 'engineer') return saved
-  } catch {
-    // Ignore storage errors
-  }
   return 'engineer'
 }
 
@@ -109,14 +103,7 @@ function shouldShowAudienceChooserOnBoot(): boolean {
   } catch {
     // Ignore URL parse issues
   }
-  if (getAudienceParamFromUrl() !== null) return false
-  if (window.location.hash.startsWith('#s=') || window.location.pathname.startsWith('/share/')) return false
-  try {
-    const saved = localStorage.getItem(AUDIENCE_STORAGE_KEY)
-    return saved !== 'explorer' && saved !== 'engineer'
-  } catch {
-    return true
-  }
+  return false
 }
 
 function getInitialTabFromPath(): ActiveTab {
@@ -160,13 +147,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [analysisTab, setAnalysisTab] = useState<AnalysisTab>('spot')
   const [activeConcept, setActiveConcept] = useState<ConceptId | null>(null)
-  const [guideVisible, setGuideVisible] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('opticbench.guide.dismissed.v1') !== '1'
-    } catch {
-      return true
-    }
-  })
+  const [guideVisible, setGuideVisible] = useState<boolean>(false)
   const [guideCompletedCount, setGuideCompletedCount] = useState(0)
   const guideCompletedRef = useRef(0)
   const [explorerCompletedCount, setExplorerCompletedCount] = useState(0)
@@ -742,7 +723,7 @@ export default function App() {
               OpticBench
             </button>
 
-            {/* Always-Visible Prominent Audience Mode Switcher (Never hides labels even on narrow split panes!) */}
+            {/* Always-Visible Prominent Audience Mode Switcher (Engineer default, Explore 1-click away!) */}
             {tab === 'workbench' && (
               <div
                 role="group"
@@ -751,22 +732,9 @@ export default function App() {
               >
                 <button
                   type="button"
-                  onClick={() => handleSwitchAudienceMode('explorer')}
-                  title={locale === 'zh' ? '中小学生与初学者：大白话与生活实验' : 'K-12 & Beginners: everyday optics & plain language'}
-                  className={`flex items-center gap-1 whitespace-nowrap px-2 py-1 font-semibold transition-colors ${
-                    audienceMode === 'explorer'
-                      ? 'bg-[var(--accent-vermilion)] text-white'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                  <span>{locale === 'zh' ? '探索' : 'Explore'}</span>
-                </button>
-                <button
-                  type="button"
                   onClick={() => handleSwitchAudienceMode('engineer')}
                   title={locale === 'zh' ? '大学与工程师：完整 Zemax 镜面表与非球面优化' : 'University & Engineers: full Lens Data Editor & DLS'}
-                  className={`flex items-center gap-1 whitespace-nowrap border-l border-[var(--border-strong)] px-2 py-1 font-semibold transition-colors ${
+                  className={`flex items-center gap-1 whitespace-nowrap px-2 py-1 font-semibold transition-colors ${
                     audienceMode === 'engineer'
                       ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
                       : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
@@ -774,6 +742,19 @@ export default function App() {
                 >
                   <Microscope className="h-3.5 w-3.5 shrink-0" />
                   <span>{locale === 'zh' ? '工程' : 'Engineer'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchAudienceMode('explorer')}
+                  title={locale === 'zh' ? '中小学生与初学者：大白话与生活实验' : 'K-12 & Beginners: everyday optics & plain language'}
+                  className={`flex items-center gap-1 whitespace-nowrap border-l border-[var(--border-strong)] px-2 py-1 font-semibold transition-colors ${
+                    audienceMode === 'explorer'
+                      ? 'bg-[var(--accent-vermilion)] text-white'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                  <span>{locale === 'zh' ? '探索' : 'Explore'}</span>
                 </button>
               </div>
             )}
@@ -835,15 +816,15 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleToggleGuide}
-                  className={`flex items-center gap-1.5 border px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 ${
+                  className={`flex items-center gap-1.5 whitespace-nowrap border px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 ${
                     guideVisible && !activeChallenge
                       ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
-                      : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-bench)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
                   }`}
                   title={t.guide}
                 >
-                  <Compass className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{t.guide}</span>
+                  <Compass className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t.guide}</span>
                 </button>
 
                 <button
