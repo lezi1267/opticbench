@@ -533,7 +533,7 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
           id: 's1',
           label: 'ED / Crown Front',
           radius: 61.5,
-          thickness: 6.0,
+          thickness: 8.5,
           semiDiameter: 16,
           conic: 0,
           material: 'N-BK7',

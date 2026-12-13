@@ -3,8 +3,8 @@ import { OPTICAL_CHALLENGES, evaluateChallenge } from '../challenges'
 import { computeCauchyIndex, getGlassEntry } from '../glasses'
 import { decodePrescriptionFromHash, encodePrescriptionToHash, exportToZmx } from '../io'
 import { optimizePrescription } from '../optimizer'
-import { PRESET_LENSES, clonePrescription } from '../presets'
-import { analyzeOpticalSystem, computeParaxialProperties } from '../raytracer'
+import { K12_PRESETS, PRESET_LENSES, clonePrescription } from '../presets'
+import { analyzeOpticalSystem, auditLensGeometry, computeParaxialProperties } from '../raytracer'
 
 describe('OpticBench exact optical physics engine', () => {
   it('matches exact analytical thick-lens Lensmaker formula for EFFL and BFL', () => {
@@ -133,5 +133,37 @@ describe('OpticBench exact optical physics engine', () => {
     expect(decoded).not.toBeNull()
     expect(decoded!.surfaces.length).toBe(doublet.surfaces.length)
     expect(decoded!.surfaces[0].radius).toBe(doublet.surfaces[0].radius)
+  })
+
+  it('ensures every built-in preset (engineering + K-12) has positive edge thickness and zero element collisions', () => {
+    for (const preset of [...PRESET_LENSES, ...K12_PRESETS]) {
+      const audit = auditLensGeometry(preset.surfaces)
+      expect(audit.hasSelfIntersection, `${preset.id} self-intersects`).toBe(false)
+      expect(audit.hasAirCollision, `${preset.id} has air collision`).toBe(false)
+      if (audit.minGlassEdgeMm !== null) {
+        expect(audit.minGlassEdgeMm, `${preset.id} min glass edge`).toBeGreaterThanOrEqual(0.7)
+      }
+      if (audit.minAirGapMm !== null) {
+        expect(audit.minAirGapMm, `${preset.id} min air gap`).toBeGreaterThanOrEqual(0.5)
+      }
+    }
+  })
+
+  it('keeps Cooke Triplet physically manufacturable (no bowtie crossover or collision) after DLS Auto-Optimize', () => {
+    const cooke = clonePrescription(PRESET_LENSES.find((p) => p.id === 'cooke-triplet')!)
+    const opt = optimizePrescription(cooke, {
+      targetEffl: 50,
+      minimizeLca: true,
+      maxIterations: 45
+    })
+    const audit = auditLensGeometry(opt.prescription.surfaces)
+    const analysis = analyzeOpticalSystem(opt.prescription)
+
+    expect(audit.hasSelfIntersection).toBe(false)
+    expect(audit.hasAirCollision).toBe(false)
+    expect(audit.minGlassEdgeMm ?? 0).toBeGreaterThanOrEqual(0.7)
+    expect(audit.minAirGapMm ?? 0).toBeGreaterThanOrEqual(0.45)
+    expect(analysis.metrics.throughputPct).toBeGreaterThanOrEqual(95)
+    expect(Math.abs((analysis.metrics.effl ?? 0) - 50)).toBeLessThan(1.5)
   })
 })

@@ -1,5 +1,12 @@
+import { isGlassMedium } from './glasses'
 import { clonePrescription } from './presets'
-import { analyzeOpticalSystem, computeParaxialProperties, getSurfacePositions, traceSingleRay } from './raytracer'
+import {
+  analyzeOpticalSystem,
+  auditLensGeometry,
+  computeParaxialProperties,
+  getSurfacePositions,
+  traceSingleRay
+} from './raytracer'
 import { OpticalPrescription, WAVELENGTHS, WavelengthId } from './types'
 
 export interface OptimizeOptions {
@@ -47,21 +54,24 @@ function collectVariables(p: OpticalPrescription): VariableBinding[] {
   const vars: VariableBinding[] = []
   p.surfaces.forEach((s, idx) => {
     if (s.varRadius) {
+      // Keep curvature strictly within manufacturable hemisphere limit (|c| <= 0.90 / semiDiameter)
+      const maxCurv = Math.min(0.09, 0.9 / Math.max(2, s.semiDiameter))
       vars.push({
         surfaceIndex: idx,
         kind: 'curvature',
         diffStep: 1e-5,
-        min: -0.09,
-        max: 0.09
+        min: -maxCurv,
+        max: maxCurv
       })
     }
     if (s.varThickness) {
       const isMirrorSpace = s.thickness < 0
+      const isGlass = isGlassMedium(s.material)
       vars.push({
         surfaceIndex: idx,
         kind: 'thickness',
         diffStep: 2e-3,
-        min: isMirrorSpace ? -400 : idx === p.surfaces.length - 1 ? 5 : 0.8,
+        min: isMirrorSpace ? -400 : idx === p.surfaces.length - 1 ? 5 : isGlass ? 1.0 : 0.8,
         max: isMirrorSpace ? -5 : 400
       })
     }
@@ -180,6 +190,20 @@ function computeResidualVector(
       residuals.push(lcaMm * 1800)
     } else {
       residuals.push(20000)
+    }
+  }
+
+  // Physical manufacturability constraints (Zemax MNEG glass edge thickness & MNCA air edge clearance)
+  // Prevents self-intersecting "bowtie" lenses and mid-air glass collisions during optimization!
+  const geom = auditLensGeometry(surfaces)
+  for (const clr of geom.clearances) {
+    const minAllowed = clr.isGlass ? 0.75 : 0.5
+    if (clr.invalidSag || clr.minClearanceMm === null) {
+      residuals.push(35000)
+    } else if (clr.minClearanceMm < minAllowed) {
+      residuals.push((minAllowed - clr.minClearanceMm) * 14000)
+    } else {
+      residuals.push(0)
     }
   }
 

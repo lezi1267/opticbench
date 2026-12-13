@@ -1,4 +1,4 @@
-import { getRefractiveIndex } from './glasses'
+import { getRefractiveIndex, isGlassMedium } from './glasses'
 import {
   OpticalMetrics,
   OpticalPrescription,
@@ -14,6 +14,93 @@ import {
 } from './types'
 
 const EPS = 1e-11
+
+export interface SurfaceClearance {
+  surfaceIndex: number
+  isGlass: boolean
+  centerThicknessMm: number
+  edgeClearanceMm: number | null
+  minClearanceMm: number | null
+  invalidSag: boolean
+}
+
+export interface GeometryAudit {
+  clearances: SurfaceClearance[]
+  hasSelfIntersection: boolean
+  hasAirCollision: boolean
+  minGlassEdgeMm: number | null
+  minAirGapMm: number | null
+}
+
+/**
+ * Physical manufacturability audit (Zemax MNEG / MNCA equivalent):
+ * Checks every glass element's edge thickness and every internal air gap's edge clearance
+ * across radial zones up to clear semi-diameter to detect self-intersecting ("bowtie") lenses
+ * or mid-air element collisions.
+ */
+export function auditLensGeometry(surfaces: OpticalSurface[]): GeometryAudit {
+  const clearances: SurfaceClearance[] = []
+  let hasSelfIntersection = false
+  let hasAirCollision = false
+  let minGlassEdgeMm: number | null = null
+  let minAirGapMm: number | null = null
+
+  const zones = [0, 0.35, 0.65, 0.85, 1.0]
+
+  for (let i = 0; i < surfaces.length - 1; i++) {
+    const s = surfaces[i]
+    const next = surfaces[i + 1]
+    // Skip reflective backward spaces (negative thickness after a mirror)
+    if (s.material === 'MIRROR' || s.thickness < 0) continue
+
+    const isGlass = isGlassMedium(s.material)
+    const rCommon = Math.min(s.semiDiameter, next.semiDiameter)
+    const sagCurFull = surfaceSag(s.radius, s.conic, s.semiDiameter)
+    const sagNextFull = surfaceSag(next.radius, next.conic, next.semiDiameter)
+    let invalidSag = sagCurFull === null || sagNextFull === null
+
+    let minGap = s.thickness
+    let edgeGap: number | null = null
+
+    for (const frac of zones) {
+      const r = rCommon * frac
+      const z1 = surfaceSag(s.radius, s.conic, r)
+      const z2 = surfaceSag(next.radius, next.conic, r)
+      if (z1 === null || z2 === null) {
+        invalidSag = true
+        continue
+      }
+      const gap = s.thickness + z2 - z1
+      if (gap < minGap) minGap = gap
+      if (frac === 1.0) edgeGap = gap
+    }
+
+    clearances.push({
+      surfaceIndex: i,
+      isGlass,
+      centerThicknessMm: s.thickness,
+      edgeClearanceMm: edgeGap,
+      minClearanceMm: invalidSag && edgeGap === null ? null : minGap,
+      invalidSag
+    })
+
+    if (isGlass) {
+      if (invalidSag || minGap <= 0) hasSelfIntersection = true
+      if (minGlassEdgeMm === null || minGap < minGlassEdgeMm) minGlassEdgeMm = minGap
+    } else {
+      if (minGap <= 0) hasAirCollision = true
+      if (minAirGapMm === null || minGap < minAirGapMm) minAirGapMm = minGap
+    }
+  }
+
+  return {
+    clearances,
+    hasSelfIntersection,
+    hasAirCollision,
+    minGlassEdgeMm,
+    minAirGapMm
+  }
+}
 
 export function getSurfacePositions(surfaces: OpticalSurface[]): {
   surfaceZ: number[]

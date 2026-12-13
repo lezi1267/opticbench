@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import { Crosshair, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
+import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Crosshair, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { COPY, Locale } from '../i18n'
 import { getGlassEntry, isGlassMedium } from '../optics/glasses'
-import { surfaceSag } from '../optics/raytracer'
+import { auditLensGeometry, surfaceSag } from '../optics/raytracer'
 import { OpticalPrescription, SystemAnalysis, WAVELENGTHS } from '../optics/types'
 
 export interface OpticalCanvasHandle {
@@ -97,6 +97,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
   const dragStartRef = useRef<{ x: number; y: number; cam: Camera } | null>(null)
 
   const t = COPY[locale]
+  const geomAudit = useMemo(() => auditLensGeometry(prescription.surfaces), [prescription.surfaces])
 
   useEffect(() => {
     const el = containerRef.current
@@ -690,6 +691,25 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
           setCursorMm(null)
         }}
       />
+
+      {/* Top-Left Physical Manufacturability Warning (shown only if user drags a lens into self-intersection or collision) */}
+      {(geomAudit.hasSelfIntersection || geomAudit.hasAirCollision) && (
+        <div
+          role="alert"
+          className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 border border-[var(--accent-crimson)] bg-[var(--bg-panel)]/95 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-crimson)]"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            {geomAudit.hasSelfIntersection
+              ? locale === 'zh'
+                ? '警告：镜片边缘厚度为负（前后镜面交叉穿模，现实无法加工）'
+                : 'Warning: Negative edge thickness (surfaces intersect — unmanufacturable)'
+              : locale === 'zh'
+                ? '警告：相邻镜片发生物理碰撞重叠'
+                : 'Warning: Adjacent lens elements collide'}
+          </span>
+        </div>
+      )}
 
       {/* Top-Right Hairline Mechanical Viewport Toolbar */}
       <div className="absolute right-3 top-3 flex items-center border border-[var(--border-strong)] bg-[var(--bg-panel)]">

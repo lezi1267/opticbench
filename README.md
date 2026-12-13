@@ -55,7 +55,7 @@ flowchart LR
 
 ## Verified Optical Physics Benchmarks (`pnpm test`)
 
-Every claim is backed by automated Vitest benchmarks (`src/optics/__tests__/raytracer.test.ts`, `walkthrough.test.ts`, and `k12.test.ts`, **20/20 passing**):
+Every claim is backed by automated Vitest benchmarks (`src/optics/__tests__/raytracer.test.ts`, `walkthrough.test.ts`, and `k12.test.ts`, **22/22 passing**):
 
 | Benchmark | Theoretical Value | OpticBench Engine | Error / Result |
 |---|---:|---:|---:|
@@ -64,7 +64,7 @@ Every claim is backed by automated Vitest benchmarks (`src/optics/__tests__/rayt
 | Custom Cauchy Abbe Identity $(n_d - 1)/(n_F - n_C)$ | Exact $V_d$ | Exact $V_d$ | `< 1e-8` |
 | Coddington Best-Form Singlet (`LM-DLS` from symmetric start) | $q \approx 0.7397$ (thin-lens) | $q = 0.7184$, RMS `144.3 → 32.9 µm` | Converged in `11.2 ms` (20 iter) |
 | Fraunhofer Achromatic Doublet (`N-BK7` + `N-SF5`) | `EFFL = 100 mm`, `LCA ≈ 0` | `100.00 mm`, `LCA = 0.000 mm`, `RMS = 7.82 µm` | Diffraction-grade |
-| 6 Guided Optical Labs + K-12 Models + 8-Step Walkthrough | Deterministic physics pass + Myopia Retina fix + anti-skip | All 6 labs (< 20 ms), Myopia `1596 → 223 µm` on Retina | **20/20 Vitest PASS** |
+| 6 Guided Optical Labs + K-12 Models + MNEG/MNCA Audit | Deterministic physics pass + positive edge thickness + zero collision | All 8 presets & optimized Cooke Triplet (`ET ≥ 0.7 mm`) | **22/22 Vitest PASS** |
 
 ---
 
@@ -78,7 +78,7 @@ Every claim is backed by automated Vitest benchmarks (`src/optics/__tests__/rayt
 ### Install, Test & Run Locally
 ```bash
 pnpm install
-pnpm test        # Runs all 20 Vitest optical physics, K-12 myopia/dispersion, DLS & walkthrough tests
+pnpm test        # Runs all 22 Vitest optical physics, K-12, MNEG/MNCA & walkthrough tests
 pnpm run build   # TypeScript strict check + Vite production bundle (dist/)
 pnpm run dev     # Starts local dev server (works immediately in Local Sandbox mode)
 ```
