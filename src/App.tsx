@@ -19,6 +19,7 @@ import {
   User
 } from 'lucide-react'
 import { AnalysisDock, AnalysisTab } from './components/AnalysisDock'
+import { AudienceChooserModal } from './components/AudienceChooserModal'
 import { AuthModal } from './components/AuthModal'
 import { BeginnerGuide } from './components/BeginnerGuide'
 import { ActiveChallengeBar, ChallengesView } from './components/ChallengesView'
@@ -75,7 +76,9 @@ import {
 type ActiveTab = 'workbench' | 'labs' | 'gallery'
 type AudienceMode = 'explorer' | 'engineer'
 
-function getInitialAudienceMode(): AudienceMode {
+const AUDIENCE_STORAGE_KEY = 'opticbench.audience.v1'
+
+function getAudienceParamFromUrl(): AudienceMode | null {
   try {
     const params = new URLSearchParams(window.location.search)
     const q = params.get('mode')?.toLowerCase()
@@ -84,7 +87,36 @@ function getInitialAudienceMode(): AudienceMode {
   } catch {
     // Ignore URL parse issues
   }
+  return null
+}
+
+function getInitialAudienceMode(): AudienceMode {
+  const fromUrl = getAudienceParamFromUrl()
+  if (fromUrl) return fromUrl
+  try {
+    const saved = localStorage.getItem(AUDIENCE_STORAGE_KEY)
+    if (saved === 'explorer' || saved === 'engineer') return saved
+  } catch {
+    // Ignore storage errors
+  }
   return 'engineer'
+}
+
+function shouldShowAudienceChooserOnBoot(): boolean {
+  try {
+    const q = new URLSearchParams(window.location.search).get('mode')?.toLowerCase()
+    if (q === 'choose' || q === 'welcome') return true
+  } catch {
+    // Ignore URL parse issues
+  }
+  if (getAudienceParamFromUrl() !== null) return false
+  if (window.location.hash.startsWith('#s=') || window.location.pathname.startsWith('/share/')) return false
+  try {
+    const saved = localStorage.getItem(AUDIENCE_STORAGE_KEY)
+    return saved !== 'explorer' && saved !== 'engineer'
+  } catch {
+    return true
+  }
 }
 
 function getInitialTabFromPath(): ActiveTab {
@@ -124,6 +156,7 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
+  const [audienceChooserOpen, setAudienceChooserOpen] = useState<boolean>(shouldShowAudienceChooserOnBoot)
   const [toast, setToast] = useState<string | null>(null)
   const [analysisTab, setAnalysisTab] = useState<AnalysisTab>('spot')
   const [activeConcept, setActiveConcept] = useState<ConceptId | null>(null)
@@ -311,24 +344,34 @@ export default function App() {
     }
   }
 
-  const handleSwitchAudienceMode = (nextMode: AudienceMode) => {
-    if (nextMode === audienceMode) return
+  const handleSwitchAudienceMode = (nextMode: AudienceMode, fromChooser = false) => {
+    try {
+      localStorage.setItem(AUDIENCE_STORAGE_KEY, nextMode)
+    } catch {
+      // Ignore storage errors
+    }
+    setAudienceChooserOpen(false)
+    if (nextMode === audienceMode && !fromChooser) return
     setAudienceMode(nextMode)
     if (nextMode === 'explorer') {
       setActiveChallenge(null)
-      if (prescription.id === PRESET_LENSES[0].id) {
+      if (prescription.id === PRESET_LENSES[0].id || fromChooser) {
         setPrescription(clonePrescription(K12_PRESETS[0]))
         setSelectedSurfaceIndex(0)
       }
       showToast(
         locale === 'zh'
-          ? '已切至「中小学探索模式」：用放大镜、近视眼和彩虹水晶直观玩转真实光学！'
+          ? '已进入「中小学探索模式」：用放大镜、近视眼和彩虹水晶直观玩转真实光学！'
           : 'Explorer Mode (K-12) active — try Magnifying Glass, Nearsighted Eye & Rainbow Crystal!'
       )
     } else {
+      if (fromChooser && K12_PRESETS.some((p) => p.id === prescription.id)) {
+        setPrescription(clonePrescription(PRESET_LENSES[0]))
+        setSelectedSurfaceIndex(0)
+      }
       showToast(
         locale === 'zh'
-          ? '已切至「工程模式」：完整 Zemax 镜头数据表、非球面系数与 8 步望远镜项目已就绪。'
+          ? '已进入「工程模式」：完整 Zemax 镜头数据表、非球面系数与 8 步望远镜项目已就绪。'
           : 'Engineer Mode active — full Lens Data Editor, conic constants & 8-step Telescope project ready.'
       )
     }
@@ -689,10 +732,52 @@ export default function App() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Quiet, High-Precision Top Strip (Zero Button Clutter!) */}
         <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 sm:gap-3 sm:px-4">
-          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-            <span className="font-serif-plate shrink-0 text-base font-semibold tracking-tight text-[var(--text-primary)]">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+            <button
+              type="button"
+              onClick={() => setAudienceChooserOpen(true)}
+              title={locale === 'zh' ? '查看「探索模式 / 工程模式」对比与切换' : 'Compare Explore (K-12) vs Engineer modes'}
+              className="font-serif-plate shrink-0 text-base font-semibold tracking-tight text-[var(--text-primary)] hover:text-[var(--accent-vermilion)] transition-colors"
+            >
               OpticBench
-            </span>
+            </button>
+
+            {/* Always-Visible Prominent Audience Mode Switcher (Never hides labels even on narrow split panes!) */}
+            {tab === 'workbench' && (
+              <div
+                role="group"
+                aria-label={locale === 'zh' ? '受众模式切换' : 'Audience mode'}
+                className="flex shrink-0 items-center border border-[var(--border-strong)] bg-[var(--bg-bench)] text-[11px]"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSwitchAudienceMode('explorer')}
+                  title={locale === 'zh' ? '中小学生与初学者：大白话与生活实验' : 'K-12 & Beginners: everyday optics & plain language'}
+                  className={`flex items-center gap-1 whitespace-nowrap px-2 py-1 font-semibold transition-colors ${
+                    audienceMode === 'explorer'
+                      ? 'bg-[var(--accent-vermilion)] text-white'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                  <span>{locale === 'zh' ? '探索' : 'Explore'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSwitchAudienceMode('engineer')}
+                  title={locale === 'zh' ? '大学与工程师：完整 Zemax 镜面表与非球面优化' : 'University & Engineers: full Lens Data Editor & DLS'}
+                  className={`flex items-center gap-1 whitespace-nowrap border-l border-[var(--border-strong)] px-2 py-1 font-semibold transition-colors ${
+                    audienceMode === 'engineer'
+                      ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Microscope className="h-3.5 w-3.5 shrink-0" />
+                  <span>{locale === 'zh' ? '工程' : 'Engineer'}</span>
+                </button>
+              </div>
+            )}
+
             <span className="hidden text-[var(--border-strong)] sm:inline">/</span>
             {tab === 'workbench' ? (
               <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -702,7 +787,7 @@ export default function App() {
                     if (e.target.value) handleSelectPreset(e.target.value)
                   }}
                   aria-label={t.presets}
-                  className="w-full min-w-0 max-w-[240px] truncate border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] sm:px-2.5"
+                  className="w-full min-w-0 max-w-[220px] truncate border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] sm:px-2.5"
                 >
                   {!allPresetsList.some((p) => p.id === prescription.id) && (
                     <option value="">
@@ -747,40 +832,6 @@ export default function App() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {tab === 'workbench' && (
               <>
-                {/* Explorer (K-12) vs Engineer (Pro) Audience Mode Switcher */}
-                <div
-                  role="group"
-                  aria-label={locale === 'zh' ? '学习模式切换' : 'Learning mode'}
-                  className="flex items-center border border-[var(--border-strong)] bg-[var(--bg-bench)] text-[11px]"
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchAudienceMode('explorer')}
-                    title={locale === 'zh' ? '中小学生与初学者：大白话与生活实验' : 'K-12 & Curious Beginners: everyday toys & plain language'}
-                    className={`flex items-center gap-1 px-2 py-1 font-semibold transition-colors ${
-                      audienceMode === 'explorer'
-                        ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <GraduationCap className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">{locale === 'zh' ? '探索' : 'Explore'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchAudienceMode('engineer')}
-                    title={locale === 'zh' ? '大学与工程师：完整 Zemax 镜面表与非球面优化' : 'University & Engineers: full Lens Data Editor & DLS design'}
-                    className={`flex items-center gap-1 border-l border-[var(--border-strong)] px-2 py-1 font-semibold transition-colors ${
-                      audienceMode === 'engineer'
-                        ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <Microscope className="h-3.5 w-3.5" />
-                    <span className="hidden md:inline">{locale === 'zh' ? '工程' : 'Engineer'}</span>
-                  </button>
-                </div>
-
                 <button
                   type="button"
                   onClick={handleToggleGuide}
@@ -1288,6 +1339,21 @@ export default function App() {
       />
 
       <ConceptPopover activeConcept={activeConcept} onSelectConcept={setActiveConcept} locale={locale} />
+
+      <AudienceChooserModal
+        open={audienceChooserOpen}
+        onChoose={(mode) => handleSwitchAudienceMode(mode, true)}
+        onDismiss={() => {
+          try {
+            localStorage.setItem(AUDIENCE_STORAGE_KEY, audienceMode)
+          } catch {
+            // Ignore storage errors
+          }
+          setAudienceChooserOpen(false)
+        }}
+        locale={locale}
+        onToggleLocale={() => setLocale((l) => (l === 'en' ? 'zh' : 'en'))}
+      />
 
       {toast && (
         <div
