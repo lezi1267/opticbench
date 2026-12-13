@@ -10,6 +10,17 @@ export default defineConfig({
     'import.meta.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY': JSON.stringify(process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY ?? '')
   },
   build: {
-    target: 'es2022'
+    target: 'es2022',
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
+            { name: 'vendor-amplify', test: /node_modules[\\/]@aws-amplifygen3[\\/]/, priority: 15 },
+            { name: 'vendor-icons', test: /node_modules[\\/]lucide-react[\\/]/, priority: 10 }
+          ]
+        }
+      }
+    }
   }
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   BookOpen,
@@ -19,18 +19,33 @@ import {
   User
 } from 'lucide-react'
 import { AnalysisDock, AnalysisTab } from './components/AnalysisDock'
-import { AudienceChooserModal } from './components/AudienceChooserModal'
-import { AuthModal } from './components/AuthModal'
 import { BeginnerGuide } from './components/BeginnerGuide'
-import { ActiveChallengeBar, ChallengesView } from './components/ChallengesView'
 import { ConceptPopover } from './components/ConceptPopover'
 import { ExplorerMissionBar } from './components/ExplorerMissionBar'
-import { ExplorerSidebar } from './components/ExplorerSidebar'
-import { GalleryView } from './components/GalleryView'
 import { LensDataEditor } from './components/LensDataEditor'
-import { MyDesignsDrawer } from './components/MyDesignsDrawer'
 import { OpticalCanvas, OpticalCanvasHandle } from './components/OpticalCanvas'
-import { ShareExportModal } from './components/ShareExportModal'
+
+const ActiveChallengeBar = lazy(() =>
+  import('./components/ChallengesView').then((m) => ({ default: m.ActiveChallengeBar }))
+)
+
+const AudienceChooserModal = lazy(() =>
+  import('./components/AudienceChooserModal').then((m) => ({ default: m.AudienceChooserModal }))
+)
+const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })))
+const ChallengesView = lazy(() =>
+  import('./components/ChallengesView').then((m) => ({ default: m.ChallengesView }))
+)
+const ExplorerSidebar = lazy(() =>
+  import('./components/ExplorerSidebar').then((m) => ({ default: m.ExplorerSidebar }))
+)
+const GalleryView = lazy(() => import('./components/GalleryView').then((m) => ({ default: m.GalleryView })))
+const MyDesignsDrawer = lazy(() =>
+  import('./components/MyDesignsDrawer').then((m) => ({ default: m.MyDesignsDrawer }))
+)
+const ShareExportModal = lazy(() =>
+  import('./components/ShareExportModal').then((m) => ({ default: m.ShareExportModal }))
+)
 import { COPY, Locale } from './i18n'
 import {
   AuthUser,
@@ -711,8 +726,8 @@ export default function App() {
 
       {/* Main Application Shell */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Quiet, High-Precision Top Strip (Zero Button Clutter!) */}
-        <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 sm:gap-3 sm:px-4">
+        {/* Quiet, High-Precision Top Strip (Wraps cleanly on narrow phones, crisp 44px on desktop!) */}
+        <header className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 sm:h-11 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
@@ -850,15 +865,17 @@ export default function App() {
           <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
               {activeChallenge ? (
-                <ActiveChallengeBar
-                  challenge={activeChallenge}
-                  metrics={analysis.metrics}
-                  prescription={prescription}
-                  onReset={() => setPrescription(clonePrescription(activeChallenge.starter))}
-                  onExit={() => setActiveChallenge(null)}
-                  onOpenConcept={setActiveConcept}
-                  locale={locale}
-                />
+                <Suspense fallback={null}>
+                  <ActiveChallengeBar
+                    challenge={activeChallenge}
+                    metrics={analysis.metrics}
+                    prescription={prescription}
+                    onReset={() => setPrescription(clonePrescription(activeChallenge.starter))}
+                    onExit={() => setActiveChallenge(null)}
+                    onOpenConcept={setActiveConcept}
+                    locale={locale}
+                  />
+                </Suspense>
               ) : audienceMode === 'explorer' ? (
                 <ExplorerMissionBar
                   visible={guideVisible}
@@ -1178,22 +1195,30 @@ export default function App() {
 
             {/* Right Panel: Explorer K-12 Playground OR Engineer LDE Spreadsheet */}
             {audienceMode === 'explorer' ? (
-              <ExplorerSidebar
-                prescription={prescription}
-                metrics={analysis.metrics}
-                onSelectDiscovery={(id) => {
-                  handleSelectPreset(id)
-                  window.setTimeout(() => canvasRef.current?.fitView(), 40)
-                }}
-                onChangePrescription={(next) => setPrescription(next)}
-                onAutoFocus={handleAutoFocus}
-                onOptimize={handleAutoOptimize}
-                onNewBlank={handleNewBlankBench}
-                onSwitchToEngineer={() => handleSwitchAudienceMode('engineer')}
-                onOpenConcept={setActiveConcept}
-                theme={theme}
-                locale={locale}
-              />
+              <Suspense
+                fallback={
+                  <aside className="flex h-full w-full items-center justify-center border-l border-[var(--border-strong)] bg-[var(--bg-panel)] text-xs text-[var(--text-muted)] lg:w-[412px] lg:shrink-0">
+                    Loading Explorer...
+                  </aside>
+                }
+              >
+                <ExplorerSidebar
+                  prescription={prescription}
+                  metrics={analysis.metrics}
+                  onSelectDiscovery={(id) => {
+                    handleSelectPreset(id)
+                    window.setTimeout(() => canvasRef.current?.fitView(), 40)
+                  }}
+                  onChangePrescription={(next) => setPrescription(next)}
+                  onAutoFocus={handleAutoFocus}
+                  onOptimize={handleAutoOptimize}
+                  onNewBlank={handleNewBlankBench}
+                  onSwitchToEngineer={() => handleSwitchAudienceMode('engineer')}
+                  onOpenConcept={setActiveConcept}
+                  theme={theme}
+                  locale={locale}
+                />
+              </Suspense>
             ) : (
               <LensDataEditor
                 prescription={prescription}
@@ -1214,127 +1239,153 @@ export default function App() {
         )}
 
         {tab === 'labs' && (
-          <ChallengesView
-            progressMap={challengeProgress}
-            onLaunchChallenge={handleLaunchChallenge}
-            theme={theme}
-            locale={locale}
-          />
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center bg-[var(--bg-bench)] text-xs text-[var(--text-muted)]">
+                Loading Optical Labs...
+              </div>
+            }
+          >
+            <ChallengesView
+              progressMap={challengeProgress}
+              onLaunchChallenge={handleLaunchChallenge}
+              theme={theme}
+              locale={locale}
+            />
+          </Suspense>
         )}
 
         {tab === 'gallery' && (
-          <GalleryView
-            publicDesigns={publicDesigns}
-            loading={loadingPublic}
-            onOpenPrescription={(p, meta) => {
-              setActiveChallenge(null)
-              setActiveCloudDesign(meta ?? null)
-              setGhostPrescription(null)
-              setShowGhost(false)
-              setPrescription(clonePrescription(p))
-              setSelectedSurfaceIndex(0)
-              navigateTab('workbench')
-            }}
-            onForkDesign={handleForkDesign}
-            onOpenPublishDrawer={() => setDrawerOpen(true)}
-            theme={theme}
-            locale={locale}
-          />
+          <Suspense
+            fallback={
+              <div className="flex flex-1 items-center justify-center bg-[var(--bg-bench)] text-xs text-[var(--text-muted)]">
+                Loading Community Gallery...
+              </div>
+            }
+          >
+            <GalleryView
+              publicDesigns={publicDesigns}
+              loading={loadingPublic}
+              onOpenPrescription={(p, meta) => {
+                setActiveChallenge(null)
+                setActiveCloudDesign(meta ?? null)
+                setGhostPrescription(null)
+                setShowGhost(false)
+                setPrescription(clonePrescription(p))
+                setSelectedSurfaceIndex(0)
+                navigateTab('workbench')
+              }}
+              onForkDesign={handleForkDesign}
+              onOpenPublishDrawer={() => setDrawerOpen(true)}
+              theme={theme}
+              locale={locale}
+            />
+          </Suspense>
         )}
       </div>
 
-      {/* Drawers & Modals */}
-      <MyDesignsDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        user={user}
-        onOpenAuth={() => {
-          setDrawerOpen(false)
-          setAuthModalOpen(true)
-        }}
-        currentPrescription={prescription}
-        currentMetrics={analysis.metrics}
-        designs={myDesigns}
-        snapshots={snapshots}
-        activeGhostId={activeGhostId}
-        onSaveDesign={handleSaveDesign}
-        onLoadDesign={(d) => {
-          setActiveChallenge(null)
-          setActiveCloudDesign(d)
-          setPrescription(clonePrescription(d.prescription))
-          setSelectedSurfaceIndex(0)
-          navigateTab('workbench')
-          showToast(`Loaded "${d.title}"`)
-        }}
-        onTogglePublic={async (d) => {
-          const res = await toggleDesignPublic(user, d.id, !d.is_public)
-          if (res.error) showToast(res.error)
-          else await refreshCloudCollections(user)
-        }}
-        onDeleteDesign={async (d) => {
-          const res = await deleteOpticalDesign(user, d.id)
-          if (res.error) showToast(res.error)
-          else await refreshCloudCollections(user)
-        }}
-        onCaptureSnapshot={handleCaptureSnapshot}
-        onSelectGhostSnapshot={(snap) => {
-          if (!snap) {
-            setGhostPrescription(null)
-            setActiveGhostId(null)
-            setShowGhost(false)
-          } else {
-            setGhostPrescription(clonePrescription(snap.prescription))
-            setActiveGhostId(snap.id)
-            setShowGhost(true)
-          }
-        }}
-        locale={locale}
-      />
+      {/* Drawers & Modals (Lazy-loaded so initial bench bundle stays lean) */}
+      <Suspense fallback={null}>
+        {drawerOpen && (
+          <MyDesignsDrawer
+            open={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
+            user={user}
+            onOpenAuth={() => {
+              setDrawerOpen(false)
+              setAuthModalOpen(true)
+            }}
+            currentPrescription={prescription}
+            currentMetrics={analysis.metrics}
+            designs={myDesigns}
+            snapshots={snapshots}
+            activeGhostId={activeGhostId}
+            onSaveDesign={handleSaveDesign}
+            onLoadDesign={(d) => {
+              setActiveChallenge(null)
+              setActiveCloudDesign(d)
+              setPrescription(clonePrescription(d.prescription))
+              setSelectedSurfaceIndex(0)
+              navigateTab('workbench')
+              showToast(`Loaded "${d.title}"`)
+            }}
+            onTogglePublic={async (d) => {
+              const res = await toggleDesignPublic(user, d.id, !d.is_public)
+              if (res.error) showToast(res.error)
+              else await refreshCloudCollections(user)
+            }}
+            onDeleteDesign={async (d) => {
+              const res = await deleteOpticalDesign(user, d.id)
+              if (res.error) showToast(res.error)
+              else await refreshCloudCollections(user)
+            }}
+            onCaptureSnapshot={handleCaptureSnapshot}
+            onSelectGhostSnapshot={(snap) => {
+              if (!snap) {
+                setGhostPrescription(null)
+                setActiveGhostId(null)
+                setShowGhost(false)
+              } else {
+                setGhostPrescription(clonePrescription(snap.prescription))
+                setActiveGhostId(snap.id)
+                setShowGhost(true)
+              }
+            }}
+            locale={locale}
+          />
+        )}
 
-      <AuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={async (u) => {
-          setUser(u)
-          await refreshCloudCollections(u)
-          showToast(locale === 'zh' ? `欢迎回来，${u.name || u.email}` : `Signed in as ${u.name || u.email}`)
-        }}
-        locale={locale}
-      />
+        {authModalOpen && (
+          <AuthModal
+            open={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            onAuthenticated={async (u) => {
+              setUser(u)
+              await refreshCloudCollections(u)
+              showToast(locale === 'zh' ? `欢迎回来，${u.name || u.email}` : `Signed in as ${u.name || u.email}`)
+            }}
+            locale={locale}
+          />
+        )}
 
-      <ShareExportModal
-        open={shareModalOpen}
-        onClose={() => setShareModalOpen(false)}
-        prescription={prescription}
-        activeCloudDesign={activeCloudDesign}
-        onExportPng={() => canvasRef.current?.exportPng() ?? null}
-        onExportCompleted={() => applyWalkthroughAction('export_or_copy', prescription, analysis.metrics)}
-        onImportPrescription={(imported) => {
-          setActiveChallenge(null)
-          setActiveCloudDesign(null)
-          setPrescription(clonePrescription(imported))
-          setSelectedSurfaceIndex(0)
-          showToast(`Imported "${imported.title}"`)
-        }}
-        locale={locale}
-      />
+        {shareModalOpen && (
+          <ShareExportModal
+            open={shareModalOpen}
+            onClose={() => setShareModalOpen(false)}
+            prescription={prescription}
+            activeCloudDesign={activeCloudDesign}
+            onExportPng={() => canvasRef.current?.exportPng() ?? null}
+            onExportCompleted={() => applyWalkthroughAction('export_or_copy', prescription, analysis.metrics)}
+            onImportPrescription={(imported) => {
+              setActiveChallenge(null)
+              setActiveCloudDesign(null)
+              setPrescription(clonePrescription(imported))
+              setSelectedSurfaceIndex(0)
+              showToast(`Imported "${imported.title}"`)
+            }}
+            locale={locale}
+          />
+        )}
+
+        {audienceChooserOpen && (
+          <AudienceChooserModal
+            open={audienceChooserOpen}
+            onChoose={(mode) => handleSwitchAudienceMode(mode, true)}
+            onDismiss={() => {
+              try {
+                localStorage.setItem(AUDIENCE_STORAGE_KEY, audienceMode)
+              } catch {
+                // Ignore storage errors
+              }
+              setAudienceChooserOpen(false)
+            }}
+            locale={locale}
+            onToggleLocale={() => setLocale((l) => (l === 'en' ? 'zh' : 'en'))}
+          />
+        )}
+      </Suspense>
 
       <ConceptPopover activeConcept={activeConcept} onSelectConcept={setActiveConcept} locale={locale} />
-
-      <AudienceChooserModal
-        open={audienceChooserOpen}
-        onChoose={(mode) => handleSwitchAudienceMode(mode, true)}
-        onDismiss={() => {
-          try {
-            localStorage.setItem(AUDIENCE_STORAGE_KEY, audienceMode)
-          } catch {
-            // Ignore storage errors
-          }
-          setAudienceChooserOpen(false)
-        }}
-        locale={locale}
-        onToggleLocale={() => setLocale((l) => (l === 'en' ? 'zh' : 'en'))}
-      />
 
       {toast && (
         <div

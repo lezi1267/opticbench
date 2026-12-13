@@ -42,7 +42,7 @@ We replaced it with a true **Levenberg–Marquardt Damped Least-Squares (LM-DLS)
 - On-axis **RMS spot radius collapsed from `144.31 µm` to `32.86 µm`**;
 - On a Fraunhofer `N-BK7 + N-SF5` doublet, LM-DLS locked `EFFL = 100.00 mm`, collapsed longitudinal chromatic aberration to **`LCA = 0.000 mm`**, and dropped `RMS` to **`7.82 µm`**, while leaving dashed **ghost rays** behind so students literally watch chromatic blur disappear.
 
-All 20 automated Vitest checks (`src/optics/__tests__/raytracer.test.ts`, `walkthrough.test.ts`, and `k12.test.ts`) verify analytical textbook accuracy down to `< 1e-13 mm` on thick-lens Lensmaker formulas, exact zero spherical/chromatic aberration on a `k = -1` parabolic mirror, and exact retina-plane myopia correction (`RMS 1596 → 223 µm`).
+All 22 automated Vitest checks (`src/optics/__tests__/raytracer.test.ts`, `walkthrough.test.ts`, and `k12.test.ts`) verify analytical textbook accuracy down to `< 1e-13 mm` on thick-lens Lensmaker formulas, exact zero spherical/chromatic aberration on a `k = -1` parabolic mirror, exact retina-plane myopia correction (`RMS 1596 → 223 µm`), and Zemax-grade positive edge thickness / zero collision across all 8 presets and optimized multi-element lenses.
 
 ---
 
@@ -85,7 +85,7 @@ Using the official **AWS Agent Toolkit** (`aws-amplify` Gen 3 skill) directly pr
 
 ## 5. Engineering Lessons Learned & Tips for Builders
 
-1. **Test Your Optimizer Against Analytical Physics, Not Just Visual Plots:** Watching rays "look tighter" hid Nelder–Mead's constant-EFFL valley stall until we benchmarked Coddington's shape factor $q$ directly in Vitest. Writing mathematical unit tests first paid for itself immediately.
+1. **Test Your Optimizer Against Analytical Physics AND Real-World Manufacturability:** Watching rays "look tighter" hid two classic optical CAD traps until we benchmarked mathematically: first, Nelder–Mead stalled on the constant-EFFL valley until we replaced it with Levenberg–Marquardt DLS; second, unconstrained optimization on a 3-element Cooke Triplet bent the rear `N-SK16` lens into a physically impossible "bowtie" (negative edge thickness). Adding Zemax-equivalent **`MNEG` (minimum glass edge thickness $\ge 0.75\text{ mm}$)** and **`MNCA` (minimum air edge clearance $\ge 0.50\text{ mm}$)** operands plus a live canvas collision warning ensured every optimized lens is genuinely manufacturable.
 2. **Treat UI Aesthetics Like Scientific Instrumentation:** Our first draft fell into the generic dark-slate + neon-cyan SaaS trap. Redesigning around an **Optical Monograph & Drafting Plate** aesthetic (warm archival rag paper `#F5F2EB`, Prussian Navy vertical rail `#15293E`, ISO 10110 diagonal glass hatching, and a Zemax-style Lens Data Editor spreadsheet) made ray paths dramatically more legible and genuinely enjoyable for optics learners.
 3. **Guided Tutorials Need a Strict Sequential State Machine:** Our first walkthrough used loose boolean flags and an `activeIdx`-dependent auto-advance `useEffect`—letting users skip steps via presets and yanking them forward whenever they clicked "Previous" to review earlier instructions. Refactoring into a pure sequential cursor (`src/optics/walkthrough.ts`) with edge-triggered advance eliminated both bugs permanently.
 4. **Know Your Amplify Gen 3 Operational Guardrails:**
