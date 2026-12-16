@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MailCheck, ShieldCheck, X } from 'lucide-react'
 import { COPY, Locale } from '../i18n'
 import {
@@ -28,6 +28,15 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
   const [submitting, setSubmitting] = useState(false)
   const t = COPY[locale]
   const cloudConfigured = isCloudBackendConfigured()
+
+  useEffect(() => {
+    if (!open) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, onClose])
 
   if (!open) return null
 
@@ -90,7 +99,14 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+    >
       <div
         className="w-full max-w-sm border border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 animate-reveal"
         style={{ boxShadow: 'var(--shadow-popover)' }}
@@ -113,6 +129,7 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
           <button
             type="button"
             onClick={onClose}
+            aria-label={locale === 'zh' ? '关闭登录窗口' : 'Close sign-in modal'}
             className="p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
