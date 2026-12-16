@@ -65,7 +65,7 @@ export function GalleryView({
 
           {loading ? (
             <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-muted)]">
-              Loading public optical designs from AWS Amplify Gen 3 PostgreSQL...
+              Loading public optical designs from AWS Amplify Cloud...
             </div>
           ) : publicDesigns.length === 0 ? (
             <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-secondary)]">

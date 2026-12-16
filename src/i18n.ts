@@ -91,13 +91,13 @@ export const COPY = {
     gallery: {
       heading: 'Community & Reference Optics Library',
       subtitle:
-        'Explore public optical prescriptions published to AWS Amplify Gen 3 PostgreSQL or inspect classic textbook objectives. Open any lens on your bench or fork it to experiment.',
+        'Explore public optical prescriptions published to AWS Amplify Data (AppSync + DynamoDB) or inspect classic textbook objectives. Open any lens on your bench or fork it to experiment.',
       openBench: 'Inspect',
       forkRemix: 'Fork & Edit',
       publishMine: 'Publish Current Bench',
       forks: 'forks',
-      cloudLive: 'Synced with AWS Amplify Gen 3 PostgreSQL (RLS public-read)',
-      localNote: 'Showing built-in references + local designs (deploy Amplify Gen 3 backend to sync globally)',
+      cloudLive: 'Synced with AWS Amplify Cloud (Cognito + AppSync/DynamoDB)',
+      localNote: 'Showing built-in references + local designs (deploy Amplify backend to sync globally)',
       emptyPublic: 'No community designs published yet. Sign in and publish the first one!'
     },
     drawer: {
@@ -117,13 +117,13 @@ export const COPY = {
       publicBadge: 'Public',
       privateBadge: 'Private',
       emptyDesigns: 'No saved designs yet. Save your current optical bench above.',
-      signInPrompt: 'Sign in with Amplify Gen 3 Auth to sync designs across devices and publish to the Community Gallery.'
+      signInPrompt: 'Sign in with AWS Amplify Cognito Auth to sync designs across devices and publish to the Community Gallery.'
     },
     auth: {
       signInTitle: 'Sign In to OpticBench',
       signUpTitle: 'Create OpticBench Account',
-      subtitleCloud: 'Powered by AWS Amplify Gen 3 Managed Auth & PostgreSQL RLS',
-      subtitleLocal: 'Backend URL not configured in this local build — designs save locally in browser storage.',
+      subtitleCloud: 'Powered by AWS Amplify Gen 2 (Amazon Cognito & Owner-Isolated AppSync/DynamoDB)',
+      subtitleLocal: 'Backend outputs not found in this local build — designs save locally in browser storage.',
       nameLabel: 'Display Name',
       emailLabel: 'Email',
       passwordLabel: 'Password (min 8 chars)',
@@ -136,7 +136,7 @@ export const COPY = {
     share: {
       title: 'Share & Export Prescription',
       linkTitle: 'Instant Shareable Link',
-      linkDescCloud: 'Cloud permalink (saved in Amplify Gen 3 Postgres) or self-contained URL hash:',
+      linkDescCloud: 'Cloud permalink (saved in AWS Amplify Cloud) or self-contained URL hash:',
       linkDescLocal: 'Self-contained optical prescription URL — opens identically in any browser:',
       copyLink: 'Copy Link',
       copied: 'Copied!',
@@ -238,13 +238,13 @@ export const COPY = {
     gallery: {
       heading: '社区共享与经典光学方案库',
       subtitle:
-        '浏览发布到 AWS Amplify Gen 3 PostgreSQL 的公开光学处方，或一键检视经典教材镜头，支持打开查看与 Fork 派生改造。',
+        '浏览发布到 AWS Amplify 云端（AppSync + DynamoDB）的公开光学处方，或一键检视经典教材镜头，支持打开查看与 Fork 派生改造。',
       openBench: '打开检视',
       forkRemix: 'Fork 改造',
       publishMine: '发布当前光路',
       forks: '次 Fork',
-      cloudLive: '已直连 AWS Amplify Gen 3 PostgreSQL（RLS 公开读策略）',
-      localNote: '当前展示内置经典库与本地保存方案（部署 Amplify Gen 3 后端后自动全球同步）',
+      cloudLive: '已直连 AWS Amplify 云端（Cognito + AppSync/DynamoDB）',
+      localNote: '当前展示内置经典库与本地保存方案（部署 Amplify 后端后自动全球同步）',
       emptyPublic: '社区暂未发布公开方案，登录并发布第一个光学设计吧！'
     },
     drawer: {
@@ -264,13 +264,13 @@ export const COPY = {
       publicBadge: '公开',
       privateBadge: '私有',
       emptyDesigns: '暂无已保存方案，可在上方保存当前光学台配置。',
-      signInPrompt: '登录 AWS Amplify Gen 3 账号即可跨设备云端同步方案、历史快照与实验通关记录。'
+      signInPrompt: '登录 AWS Amplify Cognito 账号即可跨设备云端同步方案、历史快照与实验通关记录。'
     },
     auth: {
       signInTitle: '登录 OpticBench',
       signUpTitle: '注册 OpticBench 账号',
-      subtitleCloud: '由 AWS Amplify Gen 3 托管认证与 PostgreSQL 行级安全（RLS）驱动',
-      subtitleLocal: '当前本地构建未注入后端环境变量，数据将保存在浏览器本地存储中。',
+      subtitleCloud: '由 AWS Amplify Gen 2（Amazon Cognito 认证 + 归属隔离 AppSync/DynamoDB）驱动',
+      subtitleLocal: '当前本地构建尚未生成 amplify_outputs.json，数据将保存在浏览器本地存储中。',
       nameLabel: '显示昵称',
       emailLabel: '邮箱地址',
       passwordLabel: '密码（至少 8 位）',
@@ -283,7 +283,7 @@ export const COPY = {
     share: {
       title: '分享与工程导出',
       linkTitle: '一键分享链接',
-      linkDescCloud: '云端永久分享链接（Amplify Gen 3 数据库）或自包含处方链接：',
+      linkDescCloud: '云端永久分享链接（AWS Amplify 云端）或自包含处方链接：',
       linkDescLocal: '自包含光学处方链接 — 在任意浏览器打开即可精确复现当前光路：',
       copyLink: '复制链接',
       copied: '已复制！',

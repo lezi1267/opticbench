@@ -4,10 +4,13 @@ dist/
 dist-ssr/
 *.local
 
-# AWS Amplify Gen 3 local & generated files
+# AWS Amplify generated & local files
 /.amplify/
+.amplify/
+amplify_outputs.json
 .secrets/
 amplify.local.json
+.pnpm-store/
 .env
 .env.*
 !.env.example

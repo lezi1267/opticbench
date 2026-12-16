@@ -1,7 +1,14 @@
 import { useState } from 'react'
-import { ShieldCheck, X } from 'lucide-react'
+import { MailCheck, ShieldCheck, X } from 'lucide-react'
 import { COPY, Locale } from '../i18n'
-import { AuthUser, isCloudBackendConfigured, signInWithEmail, signUpWithEmail } from '../lib/backend'
+import {
+  AuthUser,
+  confirmEmailSignUp,
+  isCloudBackendConfigured,
+  resendEmailSignUpCode,
+  signInWithEmail,
+  signUpWithEmail
+} from '../lib/backend'
 
 interface AuthModalProps {
   open: boolean
@@ -11,11 +18,13 @@ interface AuthModalProps {
 }
 
 export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalProps) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
+  const [mode, setMode] = useState<'signin' | 'signup' | 'confirm'>('signin')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const t = COPY[locale]
   const cloudConfigured = isCloudBackendConfigured()
@@ -25,12 +34,35 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setNotice(null)
     setSubmitting(true)
     try {
+      if (mode === 'confirm') {
+        const res = await confirmEmailSignUp(email.trim(), code.trim(), password)
+        if (res.error) {
+          setError(res.error)
+        } else if (res.user) {
+          onAuthenticated(res.user)
+          onClose()
+        }
+        return
+      }
+
       const res =
         mode === 'signup'
           ? await signUpWithEmail(email.trim(), password, name.trim() || email.split('@')[0])
           : await signInWithEmail(email.trim(), password)
+
+      if (res.needsConfirmation) {
+        setMode('confirm')
+        setNotice(
+          locale === 'zh'
+            ? `验证码已发送至 ${email.trim()}，请查收邮件并输入 6 位验证码。`
+            : `We sent a 6-digit verification code to ${email.trim()}. Enter it below to finish.`
+        )
+        return
+      }
+
       if (res.error) {
         setError(res.error)
       } else if (res.user) {
@@ -39,6 +71,21 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
       }
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const handleResend = async () => {
+    setError(null)
+    setNotice(null)
+    const res = await resendEmailSignUpCode(email.trim())
+    if (res.error) {
+      setError(res.error)
+    } else {
+      setNotice(
+        locale === 'zh'
+          ? '已重新发送 6 位验证码，请检查邮箱（含垃圾邮件箱）。'
+          : 'A new 6-digit verification code has been sent to your email.'
+      )
     }
   }
 
@@ -51,7 +98,13 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <div>
             <h2 className="font-serif-plate text-lg font-semibold text-[var(--text-primary)]">
-              {mode === 'signin' ? t.auth.signInTitle : t.auth.signUpTitle}
+              {mode === 'signin'
+                ? t.auth.signInTitle
+                : mode === 'signup'
+                  ? t.auth.signUpTitle
+                  : locale === 'zh'
+                    ? '验证邮箱'
+                    : 'Verify Email'}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
               {cloudConfigured ? t.auth.subtitleCloud : t.auth.subtitleLocal}
@@ -67,43 +120,82 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          {mode === 'signup' && (
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-secondary)]">{t.auth.nameLabel}</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                className="w-full border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-2 text-xs text-[var(--text-primary)]"
-              />
-            </div>
+          {mode === 'confirm' ? (
+            <>
+              <div className="text-xs text-[var(--text-secondary)]">
+                {locale === 'zh' ? '目标邮箱：' : 'Email: '}
+                <span className="font-mono-num font-semibold text-[var(--text-primary)]">{email}</span>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">
+                  {locale === 'zh' ? '6 位邮箱验证码' : '6-Digit Verification Code'}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  required
+                  placeholder="123456"
+                  autoComplete="one-time-code"
+                  className="font-mono-num w-full border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-2 text-sm tracking-widest text-[var(--text-primary)]"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              {mode === 'signup' && (
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--text-secondary)]">{t.auth.nameLabel}</label>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    className="w-full border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">{t.auth.emailLabel}</label>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoComplete="email"
+                  className="w-full border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs text-[var(--text-secondary)]">{t.auth.passwordLabel}</label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  className="w-full border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-2 text-xs text-[var(--text-primary)]"
+                />
+                {mode === 'signup' && (
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                    {locale === 'zh'
+                      ? '需至少 8 位，包含大小写字母、数字与符号（如 Optic@2026）。'
+                      : 'Min 8 chars with uppercase, lowercase, number, and symbol.'}
+                  </p>
+                )}
+              </div>
+            </>
           )}
 
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">{t.auth.emailLabel}</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="email"
-              className="w-full border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-2 text-xs text-[var(--text-primary)]"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-secondary)]">{t.auth.passwordLabel}</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              className="w-full border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-2 text-xs text-[var(--text-primary)]"
-            />
-          </div>
+          {notice && (
+            <div className="border border-[var(--accent-emerald)] bg-[var(--accent-emerald)]/10 px-3 py-2 text-xs text-[var(--accent-emerald)]">
+              {notice}
+            </div>
+          )}
 
           {error && (
             <div className="border border-[var(--accent-crimson)] bg-[var(--accent-crimson)]/10 px-3 py-2 text-xs text-[var(--accent-crimson)]">
@@ -116,22 +208,56 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
             disabled={submitting || !cloudConfigured}
             className="flex w-full items-center justify-center gap-1.5 bg-[var(--accent-primary)] px-3 py-2 text-xs font-semibold text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-50"
           >
-            <ShieldCheck className="h-4 w-4" />
-            <span>{submitting ? t.auth.working : mode === 'signin' ? t.auth.submitSignIn : t.auth.submitSignUp}</span>
+            {mode === 'confirm' ? <MailCheck className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+            <span>
+              {submitting
+                ? t.auth.working
+                : mode === 'signin'
+                  ? t.auth.submitSignIn
+                  : mode === 'signup'
+                    ? t.auth.submitSignUp
+                    : locale === 'zh'
+                      ? '验证并登录'
+                      : 'Verify & Sign In'}
+            </span>
           </button>
         </form>
 
-        <div className="mt-4 border-t border-[var(--border-subtle)] pt-3 text-center">
-          <button
-            type="button"
-            onClick={() => {
-              setError(null)
-              setMode((m) => (m === 'signin' ? 'signup' : 'signin'))
-            }}
-            className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
-          >
-            {mode === 'signin' ? t.auth.switchToSignUp : t.auth.switchToSignIn}
-          </button>
+        <div className="mt-4 flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-3 text-center">
+          {mode === 'confirm' ? (
+            <>
+              <button
+                type="button"
+                onClick={handleResend}
+                className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+              >
+                {locale === 'zh' ? '没收到邮件？重新发送验证码' : 'Resend verification code'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null)
+                  setNotice(null)
+                  setMode('signin')
+                }}
+                className="text-xs text-[var(--text-muted)] hover:underline"
+              >
+                {t.auth.switchToSignIn}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null)
+                setNotice(null)
+                setMode((m) => (m === 'signin' ? 'signup' : 'signin'))
+              }}
+              className="text-xs font-medium text-[var(--accent-primary)] hover:underline"
+            >
+              {mode === 'signin' ? t.auth.switchToSignUp : t.auth.switchToSignIn}
+            </button>
+          )}
         </div>
       </div>
     </div>
