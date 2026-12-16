@@ -1,11 +1,19 @@
-import { useState } from 'react'
-import { Activity, CircleDot, FlaskConical, Info } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Activity, CircleDot, FlaskConical, Info, LineChart } from 'lucide-react'
 import { COPY, Locale } from '../i18n'
 import { GLASS_CATALOG } from '../optics/glasses'
 import { ConceptId } from '../optics/glossary'
-import { OpticalPrescription, SystemAnalysis, WAVELENGTHS, WAVELENGTH_ORDER } from '../optics/types'
+import { computeMtfAnalysis } from '../optics/raytracer'
+import {
+  OpticalPrescription,
+  SystemAnalysis,
+  WAVELENGTHS,
+  WAVELENGTH_ORDER,
+  WavelengthId,
+  getFieldColor
+} from '../optics/types'
 
-export type AnalysisTab = 'spot' | 'fan' | 'abbe'
+export type AnalysisTab = 'spot' | 'mtf' | 'fan' | 'abbe'
 
 interface AnalysisDockProps {
   prescription: OpticalPrescription
@@ -31,21 +39,28 @@ export function AnalysisDock({
   locale
 }: AnalysisDockProps) {
   const [fieldIdx, setFieldIdx] = useState(0)
+  const [spotWlFilter, setSpotWlFilter] = useState<'all' | WavelengthId>('all')
+  const [mtfMaxFreq, setMtfMaxFreq] = useState<50 | 100 | 200>(100)
   const t = COPY[locale]
   const isDark = theme === 'dark'
   const tab = activeTab
 
   const activeFieldIndex = Math.min(fieldIdx, Math.max(0, prescription.source.fieldAnglesDeg.length - 1))
   const activeSurface = prescription.surfaces[selectedSurfaceIndex] ?? prescription.surfaces[0]
+  const activeWls =
+    prescription.source.activeWavelengths.length > 0 ? prescription.source.activeWavelengths : (['d'] as WavelengthId[])
+  const effectiveSpotWlFilter: 'all' | WavelengthId =
+    spotWlFilter !== 'all' && activeWls.includes(spotWlFilter) ? spotWlFilter : 'all'
 
   return (
-    <section className="flex h-[206px] shrink-0 flex-col border-t border-[var(--border-strong)] bg-[var(--bg-panel)]">
+    <section className="flex h-[214px] shrink-0 flex-col border-t border-[var(--border-strong)] bg-[var(--bg-panel)]">
       {/* Hairline Ruled Tab Header */}
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-chrome)] px-3">
         <div className="flex h-full shrink-0 items-center whitespace-nowrap">
           {(
             [
               { id: 'spot', icon: CircleDot, label: t.analysis.spotDiagram },
+              { id: 'mtf', icon: LineChart, label: t.analysis.mtfCurve },
               { id: 'fan', icon: Activity, label: t.analysis.rayFan },
               { id: 'abbe', icon: FlaskConical, label: t.analysis.abbeMap }
             ] as const
@@ -70,7 +85,9 @@ export function AnalysisDock({
           })}
           <button
             type="button"
-            onClick={() => onOpenConcept(tab === 'spot' ? 'spotDiagram' : tab === 'fan' ? 'rayFan' : 'abbe')}
+            onClick={() =>
+              onOpenConcept(tab === 'spot' ? 'spotDiagram' : tab === 'mtf' ? 'mtf' : tab === 'fan' ? 'rayFan' : 'abbe')
+            }
             className="ml-1.5 p-1 text-[var(--text-muted)] hover:text-[var(--accent-vermilion)]"
             title={locale === 'zh' ? '查看当前图表原理' : 'Explain this diagnostic plate'}
           >
@@ -78,40 +95,69 @@ export function AnalysisDock({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+        <div className="flex shrink-0 items-center gap-2.5 text-xs text-[var(--text-secondary)]">
           {tab === 'abbe' && activeSurface ? (
             <span className="hidden sm:inline">
               {t.analysis.clickGlassHint} ({t.analysis.selectedSurface} #{selectedSurfaceIndex + 1})
             </span>
-          ) : prescription.source.fieldAnglesDeg.length > 1 ? (
-            <div className="flex items-center border border-[var(--border-subtle)]">
-              {prescription.source.fieldAnglesDeg.map((deg, idx) => (
-                <button
-                  key={`${deg}-${idx}`}
-                  type="button"
-                  onClick={() => setFieldIdx(idx)}
-                  className={`font-mono-num px-2 py-0.5 text-[11px] ${
-                    activeFieldIndex === idx
-                      ? 'bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-ink)]'
-                      : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {deg === 0 ? t.analysis.onAxis : `${deg}°`}
-                </button>
-              ))}
+          ) : tab === 'mtf' ? (
+            <div className="flex items-center gap-2">
+              <span className="hidden text-[11px] text-[var(--text-muted)] sm:inline">
+                {locale === 'zh' ? '横轴上限' : 'Max Freq'}
+              </span>
+              <div className="inline-flex border border-[var(--border-subtle)]">
+                {([50, 100, 200] as const).map((freq) => (
+                  <button
+                    key={freq}
+                    type="button"
+                    onClick={() => setMtfMaxFreq(freq)}
+                    className={`font-mono-num px-2 py-0.5 text-[11px] ${
+                      mtfMaxFreq === freq
+                        ? 'bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-ink)]'
+                        : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {freq} lp/mm
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
-            <div className="hidden items-center gap-3 font-mono-num text-[11px] md:flex">
-              {WAVELENGTH_ORDER.filter((w) => prescription.source.activeWavelengths.includes(w)).map((w) => (
-                <span key={w} className="flex items-center gap-1.5">
-                  <span
-                    className="inline-block h-2 w-2"
-                    style={{ backgroundColor: isDark ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor }}
-                  />
-                  <span>{WAVELENGTHS[w].label}</span>
-                </span>
-              ))}
-            </div>
+            <>
+              {prescription.source.fieldAnglesDeg.length > 1 && (
+                <div className="flex items-center border border-[var(--border-subtle)]">
+                  {prescription.source.fieldAnglesDeg.map((deg, idx) => (
+                    <button
+                      key={`${deg}-${idx}`}
+                      type="button"
+                      onClick={() => setFieldIdx(idx)}
+                      className={`font-mono-num inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] ${
+                        activeFieldIndex === idx
+                          ? 'bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-ink)]'
+                          : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span
+                        className="inline-block h-2 w-2 shrink-0"
+                        style={{ backgroundColor: getFieldColor(idx, isDark) }}
+                      />
+                      <span>{deg === 0 ? t.analysis.onAxis : `${deg > 0 ? '+' : ''}${deg}°`}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="hidden items-center gap-2.5 font-mono-num text-[11px] md:flex">
+                {WAVELENGTH_ORDER.filter((w) => activeWls.includes(w)).map((w) => (
+                  <span key={w} className="flex items-center gap-1">
+                    <span
+                      className="inline-block h-2 w-2 rounded-full"
+                      style={{ backgroundColor: isDark ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor }}
+                    />
+                    <span>{WAVELENGTHS[w].label}</span>
+                  </span>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>
@@ -120,18 +166,30 @@ export function AnalysisDock({
       <div className="flex-1 overflow-hidden px-3.5 py-2.5">
         {tab === 'spot' && (
           <SpotDiagramView
+            prescription={prescription}
             analysis={analysis}
             fieldIndex={activeFieldIndex}
+            wlFilter={effectiveSpotWlFilter}
+            onWlFilterChange={setSpotWlFilter}
             isDark={isDark}
             locale={locale}
             onOpenConcept={onOpenConcept}
+          />
+        )}
+        {tab === 'mtf' && (
+          <MtfView
+            prescription={prescription}
+            analysis={analysis}
+            maxFreqLpMm={mtfMaxFreq}
+            isDark={isDark}
+            locale={locale}
           />
         )}
         {tab === 'fan' && (
           <RayFanView
             analysis={analysis}
             fieldIndex={activeFieldIndex}
-            activeWavelengths={prescription.source.activeWavelengths}
+            activeWavelengths={activeWls}
             isDark={isDark}
           />
         )}
@@ -149,137 +207,227 @@ export function AnalysisDock({
 }
 
 function SpotDiagramView({
+  prescription,
   analysis,
   fieldIndex,
+  wlFilter,
+  onWlFilterChange,
   isDark,
   locale,
   onOpenConcept
 }: {
+  prescription: OpticalPrescription
   analysis: SystemAnalysis
   fieldIndex: number
+  wlFilter: 'all' | WavelengthId
+  onWlFilterChange: (wl: 'all' | WavelengthId) => void
   isDark: boolean
   locale: Locale
   onOpenConcept: (id: ConceptId) => void
 }) {
   const t = COPY[locale]
-  const samples = analysis.spotSamples.filter((s) => s.fieldIndex === fieldIndex)
+  const activeWls =
+    prescription.source.activeWavelengths.length > 0 ? prescription.source.activeWavelengths : (['d'] as WavelengthId[])
+  const fieldDeg = prescription.source.fieldAnglesDeg[fieldIndex] ?? 0
+  const allFieldSamples = analysis.spotSamples.filter((s) => s.fieldIndex === fieldIndex)
+  const samples = wlFilter === 'all' ? allFieldSamples : allFieldSamples.filter((s) => s.wavelength === wlFilter)
   const airy = analysis.metrics.airyRadiusUm ?? 5
 
   let maxR = Math.max(airy * 1.4, 10)
-  for (const s of samples) {
+  for (const s of allFieldSamples) {
     maxR = Math.max(maxR, Math.abs(s.xUm), Math.abs(s.yUm))
   }
   const boxRadius = maxR * 1.18
-  const svgSize = 148
+  const svgSize = 152
   const half = svgSize / 2
   const scale = (half - 10) / boxRadius
 
-  const rms =
-    fieldIndex === 0
-      ? analysis.metrics.rmsSpotUm
-      : (analysis.metrics.offAxisRmsSpotUm ?? analysis.metrics.rmsSpotUm)
+  // Exact RMS for the selected field (and selected wavelength if isolated!)
+  const rms = useMemo(() => {
+    if (wlFilter === 'all') {
+      return analysis.rmsUmByField[fieldIndex] ?? analysis.metrics.rmsSpotUm
+    }
+    if (samples.length === 0) return 9999
+    let sumX = 0
+    let sumY = 0
+    for (const s of samples) {
+      sumX += s.xUm
+      sumY += s.yUm
+    }
+    const cx = sumX / samples.length
+    const cy = sumY / samples.length
+    let sumR2 = 0
+    for (const s of samples) {
+      const dx = s.xUm - cx
+      const dy = s.yUm - cy
+      sumR2 += dx * dx + dy * dy
+    }
+    return Math.sqrt(sumR2 / samples.length)
+  }, [wlFilter, samples, analysis.rmsUmByField, analysis.metrics.rmsSpotUm, fieldIndex])
+
   const isDiffractionLimited = analysis.metrics.airyRadiusUm !== null && rms <= analysis.metrics.airyRadiusUm
 
   return (
-    <div className="flex h-full items-center gap-6">
-      <svg
-        width={svgSize}
-        height={svgSize}
-        viewBox={`0 0 ${svgSize} ${svgSize}`}
-        className="shrink-0 border border-[var(--border-strong)] bg-[var(--bg-bench)]"
-      >
-        <line x1={0} y1={half} x2={svgSize} y2={half} stroke={isDark ? '#302E29' : '#D2C9B8'} strokeWidth={1} />
-        <line x1={half} y1={0} x2={half} y2={svgSize} stroke={isDark ? '#302E29' : '#D2C9B8'} strokeWidth={1} />
-        {analysis.metrics.airyRadiusUm !== null && (
-          <circle
-            cx={half}
-            cy={half}
-            r={Math.min(half - 6, analysis.metrics.airyRadiusUm * scale)}
-            fill="none"
-            stroke={isDark ? '#4EA87D' : '#1E6B4B'}
-            strokeWidth={1.3}
-            strokeDasharray="3 2"
-          />
-        )}
-        {samples.map((s, idx) => (
-          <circle
-            key={idx}
-            cx={half + s.xUm * scale}
-            cy={half - s.yUm * scale}
-            r={1.85}
-            fill={isDark ? WAVELENGTHS[s.wavelength].color : WAVELENGTHS[s.wavelength].lightModeColor}
-            fillOpacity={0.86}
-          />
-        ))}
-        <text
-          x={svgSize - 5}
-          y={svgSize - 5}
-          textAnchor="end"
-          fontSize="9"
-          fontFamily="JetBrains Mono, monospace"
-          fill={isDark ? '#827D72' : '#484F56'}
+    <div className="flex h-full items-center gap-5">
+      <div className="relative shrink-0">
+        <svg
+          width={svgSize}
+          height={svgSize}
+          viewBox={`0 0 ${svgSize} ${svgSize}`}
+          className="block border border-[var(--border-strong)] bg-[var(--bg-bench)]"
         >
-          ±{boxRadius >= 100 ? boxRadius.toFixed(0) : boxRadius.toFixed(1)} µm
-        </text>
-      </svg>
+          <line x1={0} y1={half} x2={svgSize} y2={half} stroke={isDark ? '#302E29' : '#D2C9B8'} strokeWidth={1} />
+          <line x1={half} y1={0} x2={half} y2={svgSize} stroke={isDark ? '#302E29' : '#D2C9B8'} strokeWidth={1} />
+          {analysis.metrics.airyRadiusUm !== null && (
+            <circle
+              cx={half}
+              cy={half}
+              r={Math.min(half - 6, analysis.metrics.airyRadiusUm * scale)}
+              fill="none"
+              stroke={isDark ? '#4EA87D' : '#1E6B4B'}
+              strokeWidth={1.3}
+              strokeDasharray="3 2"
+            />
+          )}
+          {samples.map((s, idx) => (
+            <circle
+              key={idx}
+              cx={half + s.xUm * scale}
+              cy={half - s.yUm * scale}
+              r={1.9}
+              fill={isDark ? WAVELENGTHS[s.wavelength].color : WAVELENGTHS[s.wavelength].lightModeColor}
+              fillOpacity={0.88}
+            />
+          ))}
+          <text
+            x={5}
+            y={12}
+            textAnchor="start"
+            fontSize="9"
+            fontWeight="700"
+            fontFamily="JetBrains Mono, monospace"
+            fill={getFieldColor(fieldIndex, isDark)}
+          >
+            {fieldDeg === 0 ? '0°' : `${fieldDeg > 0 ? '+' : ''}${fieldDeg}°`}
+          </text>
+          <text
+            x={svgSize - 5}
+            y={svgSize - 5}
+            textAnchor="end"
+            fontSize="9"
+            fontFamily="JetBrains Mono, monospace"
+            fill={isDark ? '#827D72' : '#484F56'}
+          >
+            ±{boxRadius >= 100 ? boxRadius.toFixed(0) : boxRadius.toFixed(1)} µm
+          </text>
+        </svg>
+      </div>
 
-      <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-xs">
-        <div>
+      <div className="flex flex-col justify-center gap-2 text-xs">
+        {/* Explicit Wavelength Legend + Click-to-Filter Strip */}
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] pb-1.5">
+          <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
+            {locale === 'zh' ? '点列波长：' : 'Wavelengths:'}
+          </span>
           <button
             type="button"
-            onClick={() => onOpenConcept('rms')}
-            className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+            onClick={() => onWlFilterChange('all')}
+            className={`px-1.5 py-0.5 text-[10.5px] font-medium transition-colors ${
+              wlFilter === 'all'
+                ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                : 'border border-[var(--border-subtle)] bg-[var(--bg-bench)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
           >
-            {t.metrics.rms}
+            {locale === 'zh' ? '全部' : 'All'}
           </button>
-          <div className="font-mono-num text-base font-semibold text-[var(--text-primary)]">
-            {rms < 1000 ? `${rms.toFixed(2)} µm` : `${(rms / 1000).toFixed(2)} mm`}
+          {WAVELENGTH_ORDER.filter((w) => activeWls.includes(w)).map((w) => {
+            const selected = wlFilter === w
+            const col = isDark ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor
+            return (
+              <button
+                key={w}
+                type="button"
+                onClick={() => onWlFilterChange(selected ? 'all' : w)}
+                className={`font-mono-num inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px] transition-colors ${
+                  selected
+                    ? 'border border-[var(--accent-vermilion)] bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]'
+                    : 'border border-[var(--border-subtle)] bg-[var(--bg-bench)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+                title={locale === 'zh' ? `点击单独查看 ${WAVELENGTHS[w].label} 点列` : `Isolate ${WAVELENGTHS[w].label}`}
+              >
+                <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
+                <span>{WAVELENGTHS[w].label}</span>
+              </button>
+            )
+          })}
+          {analysis.metrics.airyRadiusUm !== null && (
+            <span className="inline-flex items-center gap-1 pl-1 text-[10.5px] text-[var(--accent-emerald)]">
+              <span className="inline-block w-3 border-t border-dashed border-[var(--accent-emerald)]" />
+              <span>{locale === 'zh' ? '艾里斑' : 'Airy'}</span>
+            </span>
+          )}
+        </div>
+
+        <div className="grid grid-cols-4 gap-x-5 gap-y-1.5">
+          <div>
+            <button
+              type="button"
+              onClick={() => onOpenConcept('rms')}
+              className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+            >
+              {t.metrics.rms}
+              {wlFilter !== 'all' ? ` (${wlFilter})` : ''}
+            </button>
+            <div className="font-mono-num text-sm font-semibold text-[var(--text-primary)]">
+              {rms < 1000 ? `${rms.toFixed(2)} µm` : `${(rms / 1000).toFixed(2)} mm`}
+            </div>
+          </div>
+          <div>
+            <button
+              type="button"
+              onClick={() => onOpenConcept('airy')}
+              className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+            >
+              {t.metrics.airy}
+            </button>
+            <div className="font-mono-num text-sm font-semibold text-[var(--accent-emerald)]">
+              {analysis.metrics.airyRadiusUm !== null ? `${analysis.metrics.airyRadiusUm.toFixed(2)} µm` : '—'}
+            </div>
+          </div>
+          <div>
+            <button
+              type="button"
+              onClick={() => onOpenConcept('lca')}
+              className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+            >
+              {t.metrics.lca}
+            </button>
+            <div className="font-mono-num text-sm font-medium text-[var(--text-primary)]">
+              {analysis.metrics.lcaMm !== null ? `${analysis.metrics.lcaMm.toFixed(3)} mm` : '—'}
+            </div>
+          </div>
+          <div>
+            <button
+              type="button"
+              onClick={() => onOpenConcept('lsa')}
+              className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+            >
+              {t.metrics.lsa}
+            </button>
+            <div className="font-mono-num text-sm font-medium text-[var(--text-primary)]">
+              {analysis.metrics.lsaMm !== null ? `${analysis.metrics.lsaMm.toFixed(3)} mm` : '—'}
+            </div>
           </div>
         </div>
-        <div>
-          <button
-            type="button"
-            onClick={() => onOpenConcept('airy')}
-            className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
-          >
-            {t.metrics.airy}
-          </button>
-          <div className="font-mono-num text-base font-semibold text-[var(--accent-emerald)]">
-            {analysis.metrics.airyRadiusUm !== null ? `${analysis.metrics.airyRadiusUm.toFixed(2)} µm` : '—'}
-          </div>
-        </div>
-        <div>
-          <button
-            type="button"
-            onClick={() => onOpenConcept('lca')}
-            className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
-          >
-            {t.metrics.lca}
-          </button>
-          <div className="font-mono-num text-sm font-medium text-[var(--text-primary)]">
-            {analysis.metrics.lcaMm !== null ? `${analysis.metrics.lcaMm.toFixed(3)} mm` : '—'}
-          </div>
-        </div>
-        <div>
-          <button
-            type="button"
-            onClick={() => onOpenConcept('lsa')}
-            className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
-          >
-            {t.metrics.lsa}
-          </button>
-          <div className="font-mono-num text-sm font-medium text-[var(--text-primary)]">
-            {analysis.metrics.lsaMm !== null ? `${analysis.metrics.lsaMm.toFixed(3)} mm` : '—'}
-          </div>
-        </div>
+
         {isDiffractionLimited && (
-          <div className="col-span-2 mt-0.5 inline-flex w-fit items-center border border-[var(--accent-emerald)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-emerald)]">
+          <div className="inline-flex w-fit items-center border border-[var(--accent-emerald)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-emerald)]">
             {t.metrics.diffractionLimited}
           </div>
         )}
       </div>
 
-      <div className="hidden flex-1 flex-col justify-center border-l border-[var(--border-subtle)] pl-6 text-xs xl:flex">
+      <div className="hidden flex-1 flex-col justify-center border-l border-[var(--border-subtle)] pl-5 text-xs xl:flex">
         <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           {locale === 'zh' ? '光学像质基准对比' : 'Diffraction & Track Register'}
         </div>
@@ -323,6 +471,219 @@ function SpotDiagramView({
             </span>
           </div>
         </div>
+      </div>
+    </div>
+  )
+}
+
+function MtfView({
+  prescription,
+  analysis,
+  maxFreqLpMm,
+  isDark,
+  locale
+}: {
+  prescription: OpticalPrescription
+  analysis: SystemAnalysis
+  maxFreqLpMm: number
+  isDark: boolean
+  locale: Locale
+}) {
+  const mtf = useMemo(
+    () => computeMtfAnalysis(prescription, analysis, maxFreqLpMm, 40),
+    [prescription, analysis, maxFreqLpMm]
+  )
+
+  if (mtf.cutoffLpMm === null) {
+    return (
+      <div className="flex h-full items-center justify-center border border-dashed border-[var(--border-strong)] bg-[var(--bg-bench)] px-4 text-xs text-[var(--text-secondary)]">
+        {locale === 'zh'
+          ? '当前为空白光学台（暂无聚焦光焦度），请先添加单透镜、双合镜或反射镜，或从左侧方案库载入预设即可查看实时 MTF 曲线。'
+          : 'No focusing element on the bench yet — add a singlet, doublet, or mirror (or open a preset from the Library) to inspect MTF contrast curves.'}
+      </div>
+    )
+  }
+
+  const width = 480
+  const height = 152
+  const padL = 38
+  const padR = 14
+  const padT = 12
+  const padB = 24
+  const plotW = width - padL - padR
+  const plotH = height - padT - padB
+
+  const xOf = (f: number) => padL + (f / maxFreqLpMm) * plotW
+  const yOf = (val: number) => padT + (1 - Math.max(0, Math.min(1, val))) * plotH
+
+  const buildPath = (vals: number[]) =>
+    vals
+      .map((v, i) => `${i === 0 ? 'M' : 'L'} ${xOf(mtf.frequenciesLpMm[i]).toFixed(1)} ${yOf(v).toFixed(1)}`)
+      .join(' ')
+
+  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(maxFreqLpMm * r))
+  const yTicks = [0, 0.2, 0.4, 0.6, 0.8, 1.0]
+
+  return (
+    <div className="flex h-full items-center gap-4">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-[152px] w-full max-w-[540px] shrink-0 border border-[var(--border-strong)] bg-[var(--bg-bench)]"
+      >
+        {yTicks.map((yt) => (
+          <g key={yt}>
+            <line
+              x1={padL}
+              y1={yOf(yt)}
+              x2={width - padR}
+              y2={yOf(yt)}
+              stroke={yt === 0 ? (isDark ? '#47443C' : '#B4AB98') : isDark ? '#2B2924' : '#E2DBD0'}
+              strokeWidth={1}
+            />
+            <text
+              x={padL - 5}
+              y={yOf(yt) + 3}
+              textAnchor="end"
+              fontSize="8.5"
+              fontFamily="JetBrains Mono, monospace"
+              fill={isDark ? '#827D72' : '#484F56'}
+            >
+              {yt.toFixed(1)}
+            </text>
+          </g>
+        ))}
+
+        {xTicks.map((xt) => (
+          <g key={xt}>
+            <line
+              x1={xOf(xt)}
+              y1={padT}
+              x2={xOf(xt)}
+              y2={height - padB}
+              stroke={xt === 0 ? (isDark ? '#47443C' : '#B4AB98') : isDark ? '#2B2924' : '#E2DBD0'}
+              strokeWidth={1}
+            />
+            <text
+              x={xOf(xt)}
+              y={height - 10}
+              textAnchor="middle"
+              fontSize="8.5"
+              fontFamily="JetBrains Mono, monospace"
+              fill={isDark ? '#827D72' : '#484F56'}
+            >
+              {xt}
+            </text>
+          </g>
+        ))}
+
+        <text
+          x={width - padR}
+          y={height - 2}
+          textAnchor="end"
+          fontSize="8"
+          fontFamily="JetBrains Mono, monospace"
+          fill={isDark ? '#827D72' : '#70757B'}
+        >
+          Spatial Frequency (lp/mm)
+        </text>
+
+        {/* Diffraction Limit Envelope */}
+        <path
+          d={buildPath(mtf.diffractionLimit)}
+          fill="none"
+          stroke={isDark ? '#B4AFA3' : '#171A1C'}
+          strokeOpacity={0.55}
+          strokeWidth={1.3}
+          strokeDasharray="2 2.5"
+        />
+
+        {/* Per-Field Tangential (Solid) & Sagittal (Dashed) Curves */}
+        {mtf.fields.map((fc) => {
+          const color = getFieldColor(fc.fieldIndex, isDark)
+          return (
+            <g key={fc.fieldIndex}>
+              <path d={buildPath(fc.tangential)} fill="none" stroke={color} strokeWidth={1.85} />
+              <path
+                d={buildPath(fc.sagittal)}
+                fill="none"
+                stroke={color}
+                strokeWidth={1.5}
+                strokeDasharray="5 3"
+                strokeOpacity={0.85}
+              />
+            </g>
+          )
+        })}
+      </svg>
+
+      {/* Right-Side Quantitative MTF Summary */}
+      <div className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5 text-xs">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1">
+            <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] text-[var(--text-secondary)]">
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block w-3.5 border-t-2 border-[var(--text-primary)]" />
+                <span>{locale === 'zh' ? '子午 T' : 'Tangential (T)'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="inline-block w-3.5 border-t-2 border-dashed border-[var(--text-primary)]" />
+                <span>{locale === 'zh' ? '弧矢 S' : 'Sagittal (S)'}</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                <span className="inline-block w-3.5 border-t border-dotted border-[var(--text-muted)]" />
+                <span>{locale === 'zh' ? '衍射极限' : 'Diff. Limit'}</span>
+              </span>
+            </div>
+            <span className="font-mono-num text-[10.5px] text-[var(--text-muted)]">
+              ν_c ≈ {Math.round(mtf.cutoffLpMm)} lp/mm
+            </span>
+          </div>
+
+          <div className="mt-1.5 max-h-[82px] overflow-y-auto">
+            <table className="w-full text-left text-[11px]">
+              <thead>
+                <tr className="text-[10px] text-[var(--text-muted)]">
+                  <th className="py-0.5 font-medium">{locale === 'zh' ? '视场' : 'Field'}</th>
+                  <th className="py-0.5 font-medium">@ 30 lp/mm (T / S)</th>
+                  <th className="py-0.5 font-medium">@ 50 lp/mm (T / S)</th>
+                </tr>
+              </thead>
+              <tbody className="font-mono-num">
+                {mtf.fields.map((fc) => (
+                  <tr key={fc.fieldIndex} className="border-t border-[var(--border-subtle)]/60">
+                    <td className="py-0.5">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                        <span
+                          className="inline-block h-2 w-2 shrink-0"
+                          style={{ backgroundColor: getFieldColor(fc.fieldIndex, isDark) }}
+                        />
+                        {fc.fieldAngleDeg === 0
+                          ? '0°'
+                          : `${fc.fieldAngleDeg > 0 ? '+' : ''}${fc.fieldAngleDeg}°`}
+                      </span>
+                    </td>
+                    <td className="py-0.5 text-[var(--text-primary)]">
+                      {fc.mtf30T !== null && fc.mtf30S !== null
+                        ? `${Math.round(fc.mtf30T * 100)}% / ${Math.round(fc.mtf30S * 100)}%`
+                        : '—'}
+                    </td>
+                    <td className="py-0.5 text-[var(--text-secondary)]">
+                      {fc.mtf50T !== null && fc.mtf50S !== null
+                        ? `${Math.round(fc.mtf50T * 100)}% / ${Math.round(fc.mtf50S * 100)}%`
+                        : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <p className="text-[10px] leading-snug text-[var(--text-muted)]">
+          {locale === 'zh'
+            ? '估算方法：3D 实追迹多波长点列 PSF 傅里叶变换 × 圆形光阑衍射极限（供趋势与锐度快速参考）。'
+            : 'Method: Polychromatic 3D ray-traced PSF Fourier transform × circular diffraction MTF.'}
+        </p>
       </div>
     </div>
   )

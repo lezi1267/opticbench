@@ -137,7 +137,7 @@ export default function App() {
 
   const [prescription, setPrescription] = useState<OpticalPrescription>(() => {
     const initMode = getInitialAudienceMode()
-    return clonePrescription(initMode === 'explorer' ? K12_PRESETS[0] : PRESET_LENSES[0])
+    return initMode === 'explorer' ? clonePrescription(K12_PRESETS[0]) : createBlankPrescription()
   })
   const [selectedSurfaceIndex, setSelectedSurfaceIndex] = useState(0)
   const [activeChallenge, setActiveChallenge] = useState<OpticalChallenge | null>(null)
@@ -351,7 +351,7 @@ export default function App() {
     setAudienceMode(nextMode)
     if (nextMode === 'explorer') {
       setActiveChallenge(null)
-      if (prescription.id === PRESET_LENSES[0].id || fromChooser) {
+      if (prescription.id.startsWith('blank-') || prescription.id === PRESET_LENSES[0].id || fromChooser) {
         setPrescription(clonePrescription(K12_PRESETS[0]))
         setSelectedSurfaceIndex(0)
       }
@@ -362,7 +362,7 @@ export default function App() {
       )
     } else {
       if (fromChooser && K12_PRESETS.some((p) => p.id === prescription.id)) {
-        setPrescription(clonePrescription(PRESET_LENSES[0]))
+        setPrescription(createBlankPrescription())
         setSelectedSurfaceIndex(0)
       }
       showToast(
@@ -620,7 +620,6 @@ export default function App() {
   const completedLabCount = OPTICAL_CHALLENGES.filter((c) => challengeProgress[c.id]?.completed).length
   const isDiffLimited =
     analysis.metrics.airyRadiusUm !== null && analysis.metrics.rmsSpotUm <= analysis.metrics.airyRadiusUm
-  const allPresetsList = [...PRESET_LENSES, ...K12_PRESETS]
   const imagePlaneLabel = isMyopiaEyeModel(prescription)
     ? locale === 'zh'
       ? '视网膜'
@@ -776,47 +775,22 @@ export default function App() {
 
             <span className="hidden text-[var(--border-strong)] sm:inline">/</span>
             {tab === 'workbench' ? (
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                <select
-                  value={allPresetsList.some((p) => p.id === prescription.id) ? prescription.id : ''}
-                  onChange={(e) => {
-                    if (e.target.value) handleSelectPreset(e.target.value)
-                  }}
-                  aria-label={t.presets}
-                  className="w-full min-w-0 max-w-[220px] truncate border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] sm:px-2.5"
-                >
-                  {!allPresetsList.some((p) => p.id === prescription.id) && (
-                    <option value="">
-                      {locale === 'zh' && prescription.titleZh ? prescription.titleZh : prescription.title}
-                    </option>
-                  )}
-                  <option value="__blank__">
-                    + {locale === 'zh' ? '新建空白光学工作台' : 'New Blank Optical Bench'}
-                  </option>
-                  <optgroup label={locale === 'zh' ? '中小学趣味光学模型' : 'Everyday Optics (K-12)'}>
-                    {K12_PRESETS.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {locale === 'zh' && p.titleZh ? p.titleZh : p.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={locale === 'zh' ? '专业光学镜头预设' : 'Engineering Presets'}>
-                    {PRESET_LENSES.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {locale === 'zh' && p.titleZh ? p.titleZh : p.title}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <button
                   type="button"
                   onClick={handleNewBlankBench}
                   title={t.newBlank}
-                  className="flex shrink-0 items-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+                  className="flex shrink-0 items-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
                 >
                   <FilePlus2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  <span className="hidden md:inline">{t.newBlank}</span>
+                  <span>{t.newBlank}</span>
                 </button>
+                <span
+                  className="hidden min-w-0 truncate text-xs font-medium text-[var(--text-secondary)] sm:inline"
+                  title={locale === 'zh' && prescription.titleZh ? prescription.titleZh : prescription.title}
+                >
+                  {locale === 'zh' && prescription.titleZh ? prescription.titleZh : prescription.title}
+                </span>
               </div>
             ) : (
               <span className="truncate text-xs font-medium text-[var(--text-secondary)]">

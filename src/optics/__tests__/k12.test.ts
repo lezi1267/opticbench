@@ -53,8 +53,8 @@ describe('K-12 Explorer everyday optical physics models', () => {
     expect(Math.abs(metrics.lcaMm ?? 0)).toBeGreaterThan(2.0)
   })
 
-  it('provides plain-language everyday analogies (EN & ZH) for all 18 optical concepts', () => {
-    expect(GLOSSARY_ORDER.length).toBe(18)
+  it('provides plain-language everyday analogies (EN & ZH) for all 19 optical concepts', () => {
+    expect(GLOSSARY_ORDER.length).toBe(19)
     for (const id of GLOSSARY_ORDER) {
       const c = OPTICAL_CONCEPTS[id]
       expect(c.analogy.trim().length).toBeGreaterThan(15)

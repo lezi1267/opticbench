@@ -5,7 +5,7 @@ export const COPY = {
     appTagline: 'Browser Optical Ray-Tracing Lab',
     navWorkbench: 'Workbench',
     navLabs: 'Guided Labs',
-    navGallery: 'Community',
+    navGallery: 'Library & Presets',
     presets: 'Presets',
     newBlank: 'Blank Bench',
     autoOptimize: 'Auto-Optimize',
@@ -38,6 +38,7 @@ export const COPY = {
     },
     analysis: {
       spotDiagram: 'Spot Diagram',
+      mtfCurve: 'MTF Curve',
       rayFan: 'Ray Aberration Fan',
       abbeMap: 'Abbe Glass Map',
       clickGlassHint: 'Click any glass to assign it to the selected surface',
@@ -152,7 +153,7 @@ export const COPY = {
     appTagline: '浏览器交互式光学实验室',
     navWorkbench: '光学工作台',
     navLabs: '闯关实验',
-    navGallery: '社区方案库',
+    navGallery: '预设库与社区方案',
     presets: '经典镜头',
     newBlank: '新建空白台',
     autoOptimize: '自动优化',
@@ -185,6 +186,7 @@ export const COPY = {
     },
     analysis: {
       spotDiagram: '点列图',
+      mtfCurve: 'MTF 曲线',
       rayFan: '横向像差曲线',
       abbeMap: '阿贝玻璃图',
       clickGlassHint: '点击任意玻璃节点即可实时替换当前选中表面的材料',

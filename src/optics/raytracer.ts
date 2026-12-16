@@ -1,5 +1,7 @@
 import { getRefractiveIndex, isGlassMedium } from './glasses'
 import {
+  MtfAnalysis,
+  MtfFieldCurve,
   OpticalMetrics,
   OpticalPrescription,
   OpticalSurface,
@@ -562,6 +564,7 @@ export function analyzeOpticalSystem(
 
   const spotSamples: SpotSample[] = []
   const centroidYUmByField: number[] = []
+  const rmsUmByField: number[] = []
   let totalTraced = 0
   let totalOk = 0
 
@@ -599,6 +602,7 @@ export function analyzeOpticalSystem(
 
     if (fieldHits.length === 0) {
       centroidYUmByField.push(0)
+      rmsUmByField.push(9999)
       if (fi === 0) onAxisRms = 9999
       else maxOffAxisRms = Math.max(maxOffAxisRms ?? 0, 9999)
       continue
@@ -625,6 +629,7 @@ export function analyzeOpticalSystem(
       }
     }
     const rmsUm = Math.sqrt(sumR2 / fieldHits.length)
+    rmsUmByField.push(Number.isFinite(rmsUm) ? rmsUm : 9999)
     if (fi === 0) {
       onAxisRms = rmsUm
     } else {
@@ -700,6 +705,104 @@ export function analyzeOpticalSystem(
     metrics,
     spotSamples,
     rayFan,
-    centroidYUmByField
+    centroidYUmByField,
+    rmsUmByField
+  }
+}
+
+/**
+ * Exact incoherent circular-aperture Diffraction-Limit MTF:
+ *   MTF_diff(ν) = (2/π) * (arccos(ν/ν_c) - (ν/ν_c) * sqrt(1 - (ν/ν_c)^2))
+ */
+export function diffractionMtfAt(freqLpMm: number, cutoffLpMm: number): number {
+  if (freqLpMm <= 0) return 1
+  if (!Number.isFinite(cutoffLpMm) || cutoffLpMm <= 0) return 0
+  const s = freqLpMm / cutoffLpMm
+  if (s >= 1) return 0
+  return (2 / Math.PI) * (Math.acos(s) - s * Math.sqrt(Math.max(0, 1 - s * s)))
+}
+
+/**
+ * Diffraction-Bounded Polychromatic Geometric MTF (Tangential & Sagittal) computed directly from
+ * the 3D ray-traced spot diagram PSF via 1D Fourier transforms along Y (Tangential) and X (Sagittal),
+ * bounded by the exact circular-aperture diffraction MTF envelope.
+ */
+export function computeMtfAnalysis(
+  prescription: OpticalPrescription,
+  analysis: SystemAnalysis,
+  maxFreqLpMm = 100,
+  steps = 40
+): MtfAnalysis {
+  const fNum = analysis.metrics.fNumber
+  const activeWls =
+    prescription.source.activeWavelengths.length > 0 ? prescription.source.activeWavelengths : (['d'] as WavelengthId[])
+  // Weighted mean wavelength in mm
+  let wSum = 0
+  let lamSum = 0
+  for (const wl of activeWls) {
+    const spec = WAVELENGTHS[wl]
+    wSum += spec.weight
+    lamSum += spec.weight * (spec.nm * 1e-6)
+  }
+  const lambdaMm = wSum > 0 ? lamSum / wSum : WAVELENGTHS.d.nm * 1e-6
+  const cutoffLpMm = fNum !== null && Number.isFinite(fNum) && fNum > 0 ? 1 / (lambdaMm * fNum) : null
+
+  const frequenciesLpMm: number[] = []
+  const diffractionLimit: number[] = []
+  for (let i = 0; i <= steps; i++) {
+    const f = (maxFreqLpMm * i) / steps
+    frequenciesLpMm.push(f)
+    diffractionLimit.push(cutoffLpMm !== null ? diffractionMtfAt(f, cutoffLpMm) : 0)
+  }
+
+  const evalFieldAxisAt = (
+    samples: SpotSample[],
+    axis: 'T' | 'S',
+    freqLpMm: number
+  ): number => {
+    if (samples.length === 0 || cutoffLpMm === null) return 0
+    const diff = diffractionMtfAt(freqLpMm, cutoffLpMm)
+    if (diff <= 0) return 0
+    if (freqLpMm <= 0) return 1
+    let re = 0
+    let im = 0
+    let totalW = 0
+    const twoPiF = 2 * Math.PI * freqLpMm
+    for (const s of samples) {
+      const w = WAVELENGTHS[s.wavelength].weight
+      // Convert µm -> mm so phase = 2π * (lp/mm) * mm
+      const coordMm = (axis === 'T' ? s.yUm : s.xUm) * 1e-3
+      const phase = twoPiF * coordMm
+      re += w * Math.cos(phase)
+      im -= w * Math.sin(phase)
+      totalW += w
+    }
+    if (totalW <= 0) return 0
+    const geoMtf = Math.min(1, Math.hypot(re, im) / totalW)
+    return Math.max(0, Math.min(1, geoMtf * diff))
+  }
+
+  const fieldAngles = prescription.source.fieldAnglesDeg.length > 0 ? prescription.source.fieldAnglesDeg : [0]
+  const fields: MtfFieldCurve[] = fieldAngles.map((deg, fi) => {
+    const samples = analysis.spotSamples.filter((s) => s.fieldIndex === fi)
+    const tangential = frequenciesLpMm.map((f) => evalFieldAxisAt(samples, 'T', f))
+    const sagittal = frequenciesLpMm.map((f) => evalFieldAxisAt(samples, 'S', f))
+    return {
+      fieldIndex: fi,
+      fieldAngleDeg: deg,
+      tangential,
+      sagittal,
+      mtf30T: samples.length > 0 && cutoffLpMm !== null ? evalFieldAxisAt(samples, 'T', 30) : null,
+      mtf30S: samples.length > 0 && cutoffLpMm !== null ? evalFieldAxisAt(samples, 'S', 30) : null,
+      mtf50T: samples.length > 0 && cutoffLpMm !== null ? evalFieldAxisAt(samples, 'T', 50) : null,
+      mtf50S: samples.length > 0 && cutoffLpMm !== null ? evalFieldAxisAt(samples, 'S', 50) : null
+    }
+  })
+
+  return {
+    frequenciesLpMm,
+    diffractionLimit,
+    cutoffLpMm,
+    fields
   }
 }

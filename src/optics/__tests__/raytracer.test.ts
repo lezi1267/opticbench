@@ -4,7 +4,13 @@ import { computeCauchyIndex, getGlassEntry } from '../glasses'
 import { decodePrescriptionFromHash, encodePrescriptionToHash, exportToZmx } from '../io'
 import { optimizePrescription } from '../optimizer'
 import { K12_PRESETS, PRESET_LENSES, clonePrescription } from '../presets'
-import { analyzeOpticalSystem, auditLensGeometry, computeParaxialProperties } from '../raytracer'
+import {
+  analyzeOpticalSystem,
+  auditLensGeometry,
+  computeMtfAnalysis,
+  computeParaxialProperties,
+  diffractionMtfAt
+} from '../raytracer'
 
 describe('OpticBench exact optical physics engine', () => {
   it('matches exact analytical thick-lens Lensmaker formula for EFFL and BFL', () => {
@@ -165,5 +171,37 @@ describe('OpticBench exact optical physics engine', () => {
     expect(audit.minAirGapMm ?? 0).toBeGreaterThanOrEqual(0.45)
     expect(analysis.metrics.throughputPct).toBeGreaterThanOrEqual(95)
     expect(Math.abs((analysis.metrics.effl ?? 0) - 50)).toBeLessThan(1.5)
+  })
+
+  it('computes exact circular-aperture Diffraction MTF and physically ordered polychromatic MTF across lenses', () => {
+    const mirror = PRESET_LENSES.find((p) => p.id === 'parabolic-telescope')!
+    const doublet = PRESET_LENSES.find((p) => p.id === 'achromatic-doublet')!
+    const singlet = PRESET_LENSES.find((p) => p.id === 'bk7-singlet')!
+
+    const mirrorMtf = computeMtfAnalysis(mirror, analyzeOpticalSystem(mirror), 100)
+    const doubletMtf = computeMtfAnalysis(doublet, analyzeOpticalSystem(doublet), 100)
+    const singletMtf = computeMtfAnalysis(singlet, analyzeOpticalSystem(singlet), 100)
+
+    // Parabolic mirror (F/3, zero aberration) matches exact diffraction-limit MTF at 50 lp/mm
+    expect(mirrorMtf.cutoffLpMm).toBeGreaterThan(500)
+    const expectedMirror50 = diffractionMtfAt(50, mirrorMtf.cutoffLpMm!)
+    expect(mirrorMtf.fields[0].mtf50T!).toBeCloseTo(expectedMirror50, 2)
+    expect(mirrorMtf.fields[0].mtf50S!).toBeCloseTo(expectedMirror50, 2)
+
+    // Corrected Fraunhofer doublet retains far higher 30 lp/mm contrast than aberrated symmetric singlet
+    expect(doubletMtf.fields[0].mtf30T!).toBeGreaterThan(0.5)
+    expect(doubletMtf.fields[0].mtf30T!).toBeGreaterThan(singletMtf.fields[0].mtf30T! + 0.3)
+  })
+
+  it('provides converged Cooke Triplet and Fast Aspheric reference presets with per-field RMS tracking', () => {
+    const cooke = PRESET_LENSES.find((p) => p.id === 'cooke-triplet')!
+    const cookeAnalysis = analyzeOpticalSystem(cooke)
+    expect(cookeAnalysis.rmsUmByField.length).toBe(2)
+    expect(cookeAnalysis.rmsUmByField[0]).toBeLessThan(10)
+    expect(cookeAnalysis.rmsUmByField[1]).toBeLessThan(20)
+
+    const asph = PRESET_LENSES.find((p) => p.id === 'aspheric-fast')!
+    const asphAnalysis = analyzeOpticalSystem(asph)
+    expect(Math.abs(asphAnalysis.metrics.lsaMm ?? 99)).toBeLessThan(0.05)
   })
 })

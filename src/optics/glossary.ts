@@ -17,6 +17,7 @@ export type ConceptId =
   | 'abbe'
   | 'spotDiagram'
   | 'rayFan'
+  | 'mtf'
 
 export interface OpticalConcept {
   id: ConceptId
@@ -347,6 +348,24 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
       '横轴为归一化入瞳位置（-1 到 +1），纵轴为光线落点偏差 Δy。完全贴紧水平零线代表零像差；典型的「S 形三次曲线」就是教科书级球差特征！',
     tryIt: 'Compare the Magnifying Glass (big S-curve) against the Parabolic Mirror (perfect flat zero line).',
     tryItZh: '对比「放大镜（标准 S 形球差曲线）」和「抛物面主镜（完美水平零线）」！'
+  },
+  mtf: {
+    id: 'mtf',
+    term: 'MTF (Modulation Transfer Function)',
+    termZh: 'MTF（调制传递函数 / 锐度曲线）',
+    short: 'How well the lens preserves fine contrast (0%–100%) across spatial frequencies (lp/mm).',
+    shortZh: '衡量镜头把不同粗细黑白条纹（线对/毫米 lp/mm）清晰还原出来的对比度保留率。',
+    analogy:
+      'Think of looking at a shirt with finer and finer pinstripes: MTF tells you what percentage of sharp black-and-white contrast survives before the stripes blur into flat gray.',
+    analogyZh:
+      '就像看一件条纹越来越密的黑白细条纹衬衫：MTF 曲线告诉你条纹从粗到细时，镜头还能保留多少黑白反差，跌到 0 就彻底糊成一片灰。',
+    explanation:
+      'OpticBench computes a polychromatic diffraction-bounded geometric MTF directly from the 3D ray-traced spot PSF Fourier transform multiplied by the circular-aperture diffraction limit. Solid curves show Tangential (T) contrast; dashed curves show Sagittal (S) contrast per field.',
+    explanationZh:
+      'OpticBench 直接对 3D 实追迹点列图做傅里叶变换并叠加圆形光阑衍射极限，生成各视场的子午（T，实线）与弧矢（S，虚线）MTF 曲线。30–50 lp/mm 处曲线越高，代表成像越锐利。',
+    formula: 'MTF(ν) ≈ MTF_diff(ν) × |FT{PSF_geo}(ν)|,  ν_c = 1 / (λ · F/#)',
+    tryIt: 'Compare MTF @ 50 lp/mm before and after clicking Auto-Optimize or adding an off-axis field!',
+    tryItZh: '试试在添加离轴视场或点击「自动优化」前后，观察 50 lp/mm 处的 MTF 对比度变化！'
   }
 }
 
@@ -368,5 +387,6 @@ export const GLOSSARY_ORDER: ConceptId[] = [
   'field',
   'spotDiagram',
   'rayFan',
+  'mtf',
   'throughput'
 ]

@@ -114,7 +114,7 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's1',
         label: 'Front Crown +',
-        radius: 22.01,
+        radius: 20.933,
         thickness: 4.2,
         semiDiameter: 10.5,
         conic: 0,
@@ -124,8 +124,8 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's2',
         label: 'Front Air Gap',
-        radius: -435.76,
-        thickness: 5.8,
+        radius: 100.357,
+        thickness: 5.82,
         semiDiameter: 10.5,
         conic: 0,
         material: 'AIR',
@@ -135,7 +135,7 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's3',
         label: 'Center Flint −',
-        radius: -22.21,
+        radius: -26.63,
         thickness: 1.2,
         semiDiameter: 8.5,
         conic: 0,
@@ -145,8 +145,8 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's4',
         label: 'Aperture Stop',
-        radius: 20.29,
-        thickness: 5.0,
+        radius: 17.818,
+        thickness: 3.384,
         semiDiameter: 8.5,
         conic: 0,
         material: 'AIR',
@@ -157,7 +157,7 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's5',
         label: 'Rear Crown +',
-        radius: 79.68,
+        radius: 35.242,
         thickness: 4.4,
         semiDiameter: 9.5,
         conic: 0,
@@ -167,8 +167,8 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's6',
         label: 'Rear Vertex',
-        radius: -18.4,
-        thickness: 41.3,
+        radius: -20.412,
+        thickness: 43.272,
         semiDiameter: 9.5,
         conic: 0,
         material: 'AIR',
@@ -182,9 +182,9 @@ export const PRESET_LENSES: OpticalPrescription[] = [
     title: 'Fast Aspheric Condenser (F/1.5)',
     titleZh: '大口径非球面透镜（F/1.5）',
     description:
-      'High-speed N-LAK9 lens utilizing a hyperbolic front conic constant (k ≈ -0.62) to collapse massive F/1.5 spherical aberration into a pinpoint focus.',
+      'High-speed N-LAK9 aspheric meniscus (EFFL 60 mm, k ≈ -0.35) collapsing F/1.5 monochromatic spherical aberration to near zero (|LSA| < 0.02 mm).',
     descriptionZh:
-      '采用高折射率 N-LAK9 玻璃与非球面二次曲面系数（k ≈ -0.62），将 F/1.5 大口径剧烈球差收敛至衍射级锐利焦点。',
+      '采用高折射率 N-LAK9 玻璃与精确收敛非球面系数（焦距 60 mm, k ≈ -0.35），将 F/1.5 大口径剧烈球差压至接近零（|LSA| < 0.02 mm）。',
     category: 'singlet',
     source: {
       entrancePupilDiameter: 40,
@@ -196,10 +196,10 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's1',
         label: 'Aspheric Front',
-        radius: 46.8,
+        radius: 26.667,
         thickness: 12.0,
         semiDiameter: 24,
-        conic: -0.62,
+        conic: -0.3513,
         material: 'N-LAK9',
         isStop: true,
         varRadius: true,
@@ -207,9 +207,9 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       },
       {
         id: 's2',
-        label: 'Plano Rear',
-        radius: -320.0,
-        thickness: 52.8,
+        label: 'Meniscus Rear',
+        radius: 60.949,
+        thickness: 48.865,
         semiDiameter: 24,
         conic: 0,
         material: 'AIR',

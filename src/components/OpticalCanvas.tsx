@@ -3,7 +3,7 @@ import { AlertTriangle, Crosshair, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } fro
 import { COPY, Locale } from '../i18n'
 import { getGlassEntry, isGlassMedium } from '../optics/glasses'
 import { auditLensGeometry, surfaceSag } from '../optics/raytracer'
-import { OpticalPrescription, SystemAnalysis, WAVELENGTHS } from '../optics/types'
+import { OpticalPrescription, SystemAnalysis, WAVELENGTHS, WAVELENGTH_ORDER, getFieldColor } from '../optics/types'
 
 export interface OpticalCanvasHandle {
   exportPng: () => string | null
@@ -94,10 +94,14 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
   const [userManipulated, setUserManipulated] = useState(false)
   const [cursorMm, setCursorMm] = useState<{ z: number; y: number } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [rayColorPref, setRayColorPref] = useState<'auto' | 'field' | 'wavelength'>('auto')
   const dragStartRef = useRef<{ x: number; y: number; cam: Camera } | null>(null)
 
   const t = COPY[locale]
   const geomAudit = useMemo(() => auditLensGeometry(prescription.surfaces), [prescription.surfaces])
+  const multiField = prescription.source.fieldAnglesDeg.length > 1
+  const effectiveRayColorMode: 'field' | 'wavelength' =
+    rayColorPref === 'auto' ? (multiField ? 'field' : 'wavelength') : rayColorPref
 
   useEffect(() => {
     const el = containerRef.current
@@ -493,24 +497,35 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       ctx.restore()
     }
 
-    // 8. Live Exact Fraunhofer F / d / C Rays
+    // 8. Live Exact Rays (Zemax-style Color by Field when multi-field, or Color by Fraunhofer F / d / C Wavelength)
     ctx.save()
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    const multiWavelength = prescription.source.activeWavelengths.length > 1
-    if (isDark && multiWavelength) {
+    const activeWls = prescription.source.activeWavelengths.length > 0 ? prescription.source.activeWavelengths : ['d']
+    const primaryWl = activeWls.includes('d') ? 'd' : activeWls[0]
+    const multiWavelength = activeWls.length > 1
+    const colorByField = effectiveRayColorMode === 'field'
+
+    if (isDark && !colorByField && multiWavelength) {
       ctx.globalCompositeOperation = 'lighter'
     }
 
     for (const ray of analysis.rays2D) {
       if (ray.points.length < 2) continue
+      // When coloring by field, render one clean primary-wavelength fan per field to avoid 3x tangled overdraw!
+      if (colorByField && multiWavelength && ray.wavelength !== primaryWl) continue
+
       const spec = WAVELENGTHS[ray.wavelength]
-      const baseColor = isDark ? spec.color : spec.lightModeColor
+      const baseColor = colorByField
+        ? getFieldColor(ray.fieldIndex, isDark)
+        : isDark
+          ? spec.color
+          : spec.lightModeColor
       const isOffAxis = ray.fieldIndex > 0
 
-      // On light drafting paper, tiny 0.55px chromatic offset keeps overlapping F/d/C inks legible!
+      // On light drafting paper in wavelength mode, tiny 0.55px chromatic offset keeps overlapping F/d/C inks legible
       const screenYOffset =
-        !isDark && multiWavelength
+        !colorByField && !isDark && multiWavelength
           ? ray.wavelength === 'F'
             ? -0.6
             : ray.wavelength === 'C'
@@ -521,20 +536,29 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       ctx.strokeStyle = baseColor
       ctx.globalAlpha =
         ray.status === 'ok'
-          ? isOffAxis
-            ? multiWavelength
-              ? 0.5
-              : 0.68
-            : multiWavelength
-              ? isDark
-                ? 0.62
+          ? colorByField
+            ? isDark
+              ? 0.88
+              : 0.84
+            : isOffAxis
+              ? multiWavelength
+                ? 0.52
                 : 0.72
-              : 0.92
+              : multiWavelength
+                ? isDark
+                  ? 0.62
+                  : 0.74
+                : 0.92
           : 0.35
-      ctx.lineWidth = Math.abs(ray.pupilY) < 0.05 ? 1.75 : 1.28
-      if (ray.fieldIndex === 1) ctx.setLineDash([7, 3])
-      else if (ray.fieldIndex >= 2) ctx.setLineDash([3, 3])
-      else ctx.setLineDash([])
+      ctx.lineWidth = Math.abs(ray.pupilY) < 0.05 ? 1.85 : 1.32
+      // Keep rays solid in Color-by-Field mode (colors already distinguish fields cleanly like Zemax 2D Layout)
+      if (!colorByField) {
+        if (ray.fieldIndex === 1) ctx.setLineDash([7, 3])
+        else if (ray.fieldIndex >= 2) ctx.setLineDash([3, 3])
+        else ctx.setLineDash([])
+      } else {
+        ctx.setLineDash([])
+      }
 
       ctx.beginPath()
       ray.points.forEach((pt, idx) => {
@@ -559,18 +583,20 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     }
     ctx.restore()
 
-    // 8b. Incoming Field Angle Callout Labels when multiple or off-axis fields are active
+    // 8b. Incoming Field Angle Callout Labels matched to each field's color
     const fields = prescription.source.fieldAnglesDeg
     if (fields.length > 1 || (fields.length === 1 && Math.abs(fields[0]) > 0.01)) {
       ctx.save()
-      ctx.font = '600 9.5px "JetBrains Mono", monospace'
+      ctx.font = '700 10px "JetBrains Mono", monospace'
       ctx.textAlign = 'right'
       fields.forEach((deg, fi) => {
-        const chiefRay = analysis.rays2D.find((r) => r.fieldIndex === fi && Math.abs(r.pupilY) < 0.15)
+        const chiefRay = analysis.rays2D.find(
+          (r) => r.fieldIndex === fi && Math.abs(r.pupilY) < 0.15 && (!colorByField || r.wavelength === primaryWl)
+        )
         const startPt = chiefRay?.points[0]
         if (!startPt) return
         const sp = worldToScreen(startPt.z, startPt.y)
-        ctx.fillStyle = isDark ? '#B4AFA3' : '#15293E'
+        ctx.fillStyle = colorByField ? getFieldColor(fi, isDark) : isDark ? '#B4AFA3' : '#15293E'
         ctx.fillText(`${deg > 0 ? '+' : ''}${deg}°`, sp.sx - 6, sp.sy + 3)
       })
       ctx.restore()
@@ -609,6 +635,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     showGhost,
     selectedSurfaceIndex,
     imagePlaneLabel,
+    effectiveRayColorMode,
     worldToScreen,
     screenToWorld
   ])
@@ -692,24 +719,87 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         }}
       />
 
-      {/* Top-Left Physical Manufacturability Warning (shown only if user drags a lens into self-intersection or collision) */}
-      {(geomAudit.hasSelfIntersection || geomAudit.hasAirCollision) && (
-        <div
-          role="alert"
-          className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 border border-[var(--accent-crimson)] bg-[var(--bg-panel)]/95 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-crimson)]"
-        >
-          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          <span>
-            {geomAudit.hasSelfIntersection
-              ? locale === 'zh'
-                ? '警告：镜片边缘厚度为负（前后镜面交叉穿模，现实无法加工）'
-                : 'Warning: Negative edge thickness (surfaces intersect — unmanufacturable)'
-              : locale === 'zh'
-                ? '警告：相邻镜片发生物理碰撞重叠'
-                : 'Warning: Adjacent lens elements collide'}
-          </span>
+      {/* Top-Left Ray Color Legend & Mode Switcher + Physical Manufacturability Warning */}
+      <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
+        <div className="flex flex-wrap items-center gap-2 border border-[var(--border-strong)] bg-[var(--bg-panel)]/95 px-2 py-1 text-[11px]">
+          <div className="inline-flex border border-[var(--border-subtle)] bg-[var(--bg-bench)]">
+            <button
+              type="button"
+              onClick={() => setRayColorPref('field')}
+              className={`px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                effectiveRayColorMode === 'field'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+              title={locale === 'zh' ? '按不同视场角着色（多视场清晰对比）' : 'Color rays by field angle'}
+            >
+              {locale === 'zh' ? '按视场' : 'By Field'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRayColorPref('wavelength')}
+              className={`px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                effectiveRayColorMode === 'wavelength'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+              title={locale === 'zh' ? '按 F/d/C 光谱波长着色（观察色散）' : 'Color rays by F/d/C wavelength'}
+            >
+              {locale === 'zh' ? '按波长' : 'By λ'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-[10.5px] text-[var(--text-primary)]">
+            {effectiveRayColorMode === 'field'
+              ? prescription.source.fieldAnglesDeg.map((deg, idx) => (
+                  <span key={`${deg}-${idx}`} className="inline-flex items-center gap-1">
+                    <span
+                      className="inline-block h-2 w-2.5 shrink-0"
+                      style={{ backgroundColor: getFieldColor(idx, theme === 'dark') }}
+                    />
+                    <span>
+                      {locale === 'zh'
+                        ? deg === 0
+                          ? '0° (轴上)'
+                          : `${deg > 0 ? '+' : ''}${deg}°`
+                        : deg === 0
+                          ? '0° (On-axis)'
+                          : `${deg > 0 ? '+' : ''}${deg}°`}
+                    </span>
+                  </span>
+                ))
+              : WAVELENGTH_ORDER.filter((w) => prescription.source.activeWavelengths.includes(w)).map((w) => (
+                  <span key={w} className="inline-flex items-center gap-1">
+                    <span
+                      className="inline-block h-2 w-2.5 shrink-0"
+                      style={{
+                        backgroundColor: theme === 'dark' ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor
+                      }}
+                    />
+                    <span>{WAVELENGTHS[w].label}</span>
+                  </span>
+                ))}
+          </div>
         </div>
-      )}
+
+        {(geomAudit.hasSelfIntersection || geomAudit.hasAirCollision) && (
+          <div
+            role="alert"
+            className="pointer-events-none flex items-center gap-1.5 border border-[var(--accent-crimson)] bg-[var(--bg-panel)]/95 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-crimson)]"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {geomAudit.hasSelfIntersection
+                ? locale === 'zh'
+                  ? '警告：镜片边缘厚度为负（前后镜面交叉穿模，现实无法加工）'
+                  : 'Warning: Negative edge thickness (surfaces intersect — unmanufacturable)'
+                : locale === 'zh'
+                  ? '警告：相邻镜片发生物理碰撞重叠'
+                  : 'Warning: Adjacent lens elements collide'}
+            </span>
+          </div>
+        )}
+      </div>
 
       {/* Top-Right Hairline Mechanical Viewport Toolbar */}
       <div className="absolute right-3 top-3 flex items-center border border-[var(--border-strong)] bg-[var(--bg-panel)]">

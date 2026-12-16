@@ -1,7 +1,7 @@
-import { Cloud, GitFork, Globe, Play, UploadCloud } from 'lucide-react'
+import { Cloud, GitFork, Globe, GraduationCap, Microscope, Play, UploadCloud } from 'lucide-react'
 import { COPY, Locale } from '../i18n'
 import { StoredDesign, isCloudBackendConfigured } from '../lib/backend'
-import { PRESET_LENSES } from '../optics/presets'
+import { K12_PRESETS, PRESET_LENSES } from '../optics/presets'
 import { analyzeOpticalSystem } from '../optics/raytracer'
 import { OpticalPrescription } from '../optics/types'
 import { MiniRayPreview } from './MiniRayPreview'
@@ -123,14 +123,19 @@ export function GalleryView({
           )}
         </section>
 
-        {/* Built-In Textbook Reference Plates */}
-        <section>
-          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-            {locale === 'zh' ? '内置经典光学教材图谱' : 'Textbook Reference Plates'}
-          </h2>
+        {/* Built-In Engineering Reference Presets */}
+        <section className="mb-9">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <Microscope className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>{locale === 'zh' ? '专业光学镜头预设库' : 'Engineering Reference Presets'}</span>
+            </h2>
+            <span className="font-mono-num text-xs text-[var(--text-muted)]">{PRESET_LENSES.length}</span>
+          </div>
           <div className="grid grid-cols-1 border-l border-t border-[var(--border-strong)] md:grid-cols-2 lg:grid-cols-3">
             {PRESET_LENSES.map((p) => {
               const m = analyzeOpticalSystem(p, { fastMode: true }).metrics
+              const isStarter = p.id === 'bk7-singlet'
               return (
                 <article
                   key={p.id}
@@ -138,9 +143,26 @@ export function GalleryView({
                 >
                   <div>
                     <MiniRayPreview prescription={p} theme={theme} />
-                    <h3 className="font-serif-plate mt-3 text-base font-semibold text-[var(--text-primary)]">
-                      {locale === 'zh' && p.titleZh ? p.titleZh : p.title}
-                    </h3>
+                    <div className="mt-3 flex items-start justify-between gap-2">
+                      <h3 className="font-serif-plate text-base font-semibold text-[var(--text-primary)]">
+                        {locale === 'zh' && p.titleZh ? p.titleZh : p.title}
+                      </h3>
+                      <span
+                        className={`shrink-0 border px-1.5 py-0.5 text-[10px] font-semibold ${
+                          isStarter
+                            ? 'border-[var(--accent-amber)] text-[var(--accent-amber)]'
+                            : 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+                        }`}
+                      >
+                        {isStarter
+                          ? locale === 'zh'
+                            ? '教学起点'
+                            : 'Starter'
+                          : locale === 'zh'
+                            ? '已收敛基准'
+                            : 'Reference'}
+                      </span>
+                    </div>
                     <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                       {locale === 'zh' && p.descriptionZh ? p.descriptionZh : p.description}
                     </p>
@@ -156,6 +178,59 @@ export function GalleryView({
                       type="button"
                       onClick={() => onOpenPrescription(p)}
                       className="flex w-full items-center justify-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-ink)]"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      <span>{t.gallery.openBench}</span>
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </section>
+
+        {/* Built-In Everyday & K-12 Optics Models */}
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              <GraduationCap className="h-3.5 w-3.5 text-[var(--accent-vermilion)]" />
+              <span>{locale === 'zh' ? '中小学趣味光学模型' : 'Everyday & K-12 Exploration Models'}</span>
+            </h2>
+            <span className="font-mono-num text-xs text-[var(--text-muted)]">{K12_PRESETS.length}</span>
+          </div>
+          <div className="grid grid-cols-1 border-l border-t border-[var(--border-strong)] md:grid-cols-2 lg:grid-cols-3">
+            {K12_PRESETS.map((p) => {
+              const m = analyzeOpticalSystem(p, { fastMode: true }).metrics
+              return (
+                <article
+                  key={p.id}
+                  className="flex flex-col justify-between border-b border-r border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 transition-colors hover:bg-[var(--bg-elevated)]/40"
+                >
+                  <div>
+                    <MiniRayPreview prescription={p} theme={theme} />
+                    <div className="mt-3 flex items-start justify-between gap-2">
+                      <h3 className="font-serif-plate text-base font-semibold text-[var(--text-primary)]">
+                        {locale === 'zh' && p.titleZh ? p.titleZh : p.title}
+                      </h3>
+                      <span className="shrink-0 border border-[var(--accent-amber)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-amber)]">
+                        {locale === 'zh' ? '互动实验' : 'Interactive'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {locale === 'zh' && p.descriptionZh ? p.descriptionZh : p.description}
+                    </p>
+                    <div className="font-mono-num mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
+                      <span>EFFL {m.effl != null ? `${m.effl.toFixed(1)}mm` : '—'}</span>
+                      <span>{m.fNumber != null ? `F/${m.fNumber.toFixed(1)}` : '—'}</span>
+                      <span>RMS {m.rmsSpotUm < 1000 ? `${m.rmsSpotUm.toFixed(0)}µm` : `${(m.rmsSpotUm / 1000).toFixed(2)}mm`}</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => onOpenPrescription(p)}
+                      className="flex w-full items-center justify-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-vermilion)] hover:text-white"
                     >
                       <Play className="h-3.5 w-3.5" />
                       <span>{t.gallery.openBench}</span>
