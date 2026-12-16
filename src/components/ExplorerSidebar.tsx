@@ -4,7 +4,6 @@ import {
   Focus,
   Glasses,
   Lightbulb,
-  Microscope,
   Plus,
   Search,
   Sparkles,
@@ -36,7 +35,6 @@ interface ExplorerSidebarProps {
   onAutoFocus: () => void
   onOptimize: () => void
   onNewBlank: () => void
-  onSwitchToEngineer: () => void
   onOpenConcept: (id: ConceptId) => void
   theme: 'dark' | 'light'
   locale: Locale
@@ -173,7 +171,6 @@ export function ExplorerSidebar({
   onAutoFocus,
   onOptimize,
   onNewBlank,
-  onSwitchToEngineer,
   onOpenConcept,
   theme,
   locale
@@ -733,21 +730,6 @@ export function ExplorerSidebar({
             </button>
           </div>
         </div>
-      </div>
-
-      {/* Footer Upgrade Prompt to Engineer Mode */}
-      <div className="border-t border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2.5">
-        <button
-          type="button"
-          onClick={onSwitchToEngineer}
-          className="flex w-full items-center justify-between border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-primary)] transition-colors hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-ink)]"
-        >
-          <span className="flex items-center gap-1.5">
-            <Microscope className="h-3.5 w-3.5" />
-            <span>{isZh ? '想看专业参数表？切到工程模式' : 'Ready for real lens tables? Switch to Engineer'}</span>
-          </span>
-          <span>→</span>
-        </button>
       </div>
     </aside>
   )

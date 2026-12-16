@@ -10,7 +10,6 @@ import {
   GraduationCap,
   Languages,
   LogOut,
-  Microscope,
   Moon,
   Share2,
   Sliders,
@@ -27,10 +26,6 @@ import { OpticalCanvas, OpticalCanvasHandle } from './components/OpticalCanvas'
 
 const ActiveChallengeBar = lazy(() =>
   import('./components/ChallengesView').then((m) => ({ default: m.ActiveChallengeBar }))
-)
-
-const AudienceChooserModal = lazy(() =>
-  import('./components/AudienceChooserModal').then((m) => ({ default: m.AudienceChooserModal }))
 )
 const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })))
 const ChallengesView = lazy(() =>
@@ -88,41 +83,33 @@ import {
   hasAchromaticGlassPair
 } from './optics/walkthrough'
 
-type ActiveTab = 'workbench' | 'labs' | 'gallery'
-type AudienceMode = 'explorer' | 'engineer'
+type ActiveTab = 'workbench' | 'explore' | 'labs' | 'gallery'
 
-const AUDIENCE_STORAGE_KEY = 'opticbench.audience.v1'
+const ENGINEER_GUIDE_PRESET_IDS = new Set([
+  'bk7-singlet',
+  'achromatic-doublet',
+  'walkthrough-blank',
+  'walkthrough-singlet',
+  'walkthrough-doublet'
+])
 
-function getAudienceParamFromUrl(): AudienceMode | null {
-  try {
-    const params = new URLSearchParams(window.location.search)
-    const q = params.get('mode')?.toLowerCase()
-    if (q === 'explore' || q === 'explorer' || q === 'kids' || q === 'k12') return 'explorer'
-    if (q === 'engineer' || q === 'pro') return 'engineer'
-  } catch {
-    // Ignore URL parse issues
-  }
-  return null
-}
-
-function getInitialAudienceMode(): AudienceMode {
-  const fromUrl = getAudienceParamFromUrl()
-  if (fromUrl) return fromUrl
-  return 'engineer'
-}
-
-function shouldShowAudienceChooserOnBoot(): boolean {
-  try {
-    const q = new URLSearchParams(window.location.search).get('mode')?.toLowerCase()
-    if (q === 'choose' || q === 'welcome') return true
-  } catch {
-    // Ignore URL parse issues
-  }
-  return false
-}
+const EXPLORE_GUIDE_PRESET_IDS = new Set([
+  'magnifying-glass',
+  'rainbow-crystal',
+  'myopia-eye',
+  'parabolic-telescope',
+  'achromatic-doublet'
+])
 
 function getInitialTabFromPath(): ActiveTab {
+  try {
+    const q = new URLSearchParams(window.location.search).get('mode')?.toLowerCase()
+    if (q === 'explore' || q === 'explorer' || q === 'kids' || q === 'k12') return 'explore'
+  } catch {
+    // Ignore URL parse issues
+  }
   const path = window.location.pathname
+  if (path.startsWith('/explore')) return 'explore'
   if (path.startsWith('/labs')) return 'labs'
   if (path.startsWith('/gallery')) return 'gallery'
   return 'workbench'
@@ -133,12 +120,9 @@ export default function App() {
   // Default to Optical Monograph Archival Vellum (Light) world — zero generic AI dark-slate vibe!
   const [theme, setTheme] = useState<'dark' | 'light'>('light')
   const [tab, setTab] = useState<ActiveTab>(getInitialTabFromPath)
-  const [audienceMode, setAudienceMode] = useState<AudienceMode>(getInitialAudienceMode)
 
-  const [prescription, setPrescription] = useState<OpticalPrescription>(() => {
-    const initMode = getInitialAudienceMode()
-    return initMode === 'explorer' ? clonePrescription(K12_PRESETS[0]) : createBlankPrescription()
-  })
+  // === Engineering Workbench Independent State (isolated from Explore!) ===
+  const [prescription, setPrescription] = useState<OpticalPrescription>(() => createBlankPrescription())
   const [selectedSurfaceIndex, setSelectedSurfaceIndex] = useState(0)
   const [activeChallenge, setActiveChallenge] = useState<OpticalChallenge | null>(null)
   const [activeCloudDesign, setActiveCloudDesign] = useState<StoredDesign | null>(null)
@@ -146,6 +130,14 @@ export default function App() {
   const [ghostPrescription, setGhostPrescription] = useState<OpticalPrescription | null>(null)
   const [activeGhostId, setActiveGhostId] = useState<string | number | null>(null)
   const [showGhost, setShowGhost] = useState(false)
+
+  // === Explore Mode (K-12) Independent State (never cross-contaminates Engineering!) ===
+  const [explorePrescription, setExplorePrescription] = useState<OpticalPrescription>(() =>
+    clonePrescription(K12_PRESETS[0])
+  )
+  const [exploreSelectedSurfaceIndex, setExploreSelectedSurfaceIndex] = useState(0)
+  const [exploreGhostPrescription, setExploreGhostPrescription] = useState<OpticalPrescription | null>(null)
+  const [exploreShowGhost, setExploreShowGhost] = useState(false)
 
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
@@ -158,21 +150,33 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [authModalOpen, setAuthModalOpen] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
-  const [audienceChooserOpen, setAudienceChooserOpen] = useState<boolean>(shouldShowAudienceChooserOnBoot)
   const [toast, setToast] = useState<string | null>(null)
   const [analysisTab, setAnalysisTab] = useState<AnalysisTab>('spot')
+  const [exploreAnalysisTab, setExploreAnalysisTab] = useState<AnalysisTab>('spot')
   const [activeConcept, setActiveConcept] = useState<ConceptId | null>(null)
-  const [guideVisible, setGuideVisible] = useState<boolean>(false)
+  const [engineerGuideVisible, setEngineerGuideVisible] = useState<boolean>(false)
+  const [exploreGuideVisible, setExploreGuideVisible] = useState<boolean>(false)
   const [guideCompletedCount, setGuideCompletedCount] = useState(0)
   const guideCompletedRef = useRef(0)
   const [explorerCompletedCount, setExplorerCompletedCount] = useState(0)
   const explorerCompletedRef = useRef(0)
 
   const canvasRef = useRef<OpticalCanvasHandle | null>(null)
+  const exploreCanvasRef = useRef<OpticalCanvasHandle | null>(null)
   const recordedCompletionRef = useRef<Set<string>>(new Set())
 
   const t = COPY[locale]
   const cloudConfigured = isCloudBackendConfigured()
+  const hasEngineerGuide = !activeChallenge && ENGINEER_GUIDE_PRESET_IDS.has(prescription.id)
+  const hasExploreGuide = EXPLORE_GUIDE_PRESET_IDS.has(explorePrescription.id)
+
+  useEffect(() => {
+    if (!hasEngineerGuide) setEngineerGuideVisible(false)
+  }, [hasEngineerGuide])
+
+  useEffect(() => {
+    if (!hasExploreGuide) setExploreGuideVisible(false)
+  }, [hasExploreGuide])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -185,7 +189,7 @@ export default function App() {
         setGuideCompletedCount(0)
         return { completedCount: 0, advancedFrom: null, rejectedReason: null }
       }
-      if (!guideVisible || activeChallenge) {
+      if (!engineerGuideVisible || activeChallenge) {
         return { completedCount: guideCompletedRef.current, advancedFrom: null, rejectedReason: null }
       }
 
@@ -213,7 +217,7 @@ export default function App() {
       }
       return res
     },
-    [guideVisible, activeChallenge, locale, showToast]
+    [engineerGuideVisible, activeChallenge, locale, showToast]
   )
 
   useEffect(() => {
@@ -230,6 +234,11 @@ export default function App() {
   const ghostAnalysis = useMemo(
     () => (ghostPrescription ? analyzeOpticalSystem(ghostPrescription) : null),
     [ghostPrescription]
+  )
+  const exploreAnalysis = useMemo(() => analyzeOpticalSystem(explorePrescription), [explorePrescription])
+  const exploreGhostAnalysis = useMemo(
+    () => (exploreGhostPrescription ? analyzeOpticalSystem(exploreGhostPrescription) : null),
+    [exploreGhostPrescription]
   )
 
   const refreshCloudCollections = useCallback(async (currentUser: AuthUser | null) => {
@@ -321,60 +330,74 @@ export default function App() {
     }
   }, [activeChallenge, analysis.metrics, prescription, user, locale, showToast])
 
-  const handleSelectPreset = (presetId: string) => {
+  const handleSelectExplorePreset = (presetId: string) => {
     if (presetId === '__blank__') {
-      handleNewBlankBench()
+      handleExploreNewBlank()
       return
     }
-    const found = [...PRESET_LENSES, ...K12_PRESETS].find((p) => p.id === presetId)
+    const found = [...K12_PRESETS, ...PRESET_LENSES].find((p) => p.id === presetId)
     if (!found) return
-    const next = clonePrescription(found)
-    setActiveChallenge(null)
-    setActiveCloudDesign(null)
-    setGhostPrescription(null)
-    setShowGhost(false)
-    setPrescription(next)
-    setSelectedSurfaceIndex(0)
-    if (audienceMode === 'engineer') {
-      applyWalkthroughAction('load_preset', next)
-    }
+    setExploreGhostPrescription(null)
+    setExploreShowGhost(false)
+    setExplorePrescription(clonePrescription(found))
+    setExploreSelectedSurfaceIndex(0)
   }
 
-  const handleSwitchAudienceMode = (nextMode: AudienceMode, fromChooser = false) => {
-    try {
-      localStorage.setItem(AUDIENCE_STORAGE_KEY, nextMode)
-    } catch {
-      // Ignore storage errors
-    }
-    setAudienceChooserOpen(false)
-    if (nextMode === audienceMode && !fromChooser) return
-    setAudienceMode(nextMode)
-    if (nextMode === 'explorer') {
-      setActiveChallenge(null)
-      if (prescription.id.startsWith('blank-') || prescription.id === PRESET_LENSES[0].id || fromChooser) {
-        setPrescription(clonePrescription(K12_PRESETS[0]))
-        setSelectedSurfaceIndex(0)
-      }
-      showToast(
-        locale === 'zh'
-          ? '已进入「中小学探索模式」：用放大镜、近视眼和彩虹水晶直观玩转真实光学！'
-          : 'Explorer Mode (K-12) active — try Magnifying Glass, Nearsighted Eye & Rainbow Crystal!'
-      )
-    } else {
-      if (fromChooser && K12_PRESETS.some((p) => p.id === prescription.id)) {
-        setPrescription(createBlankPrescription())
-        setSelectedSurfaceIndex(0)
-      }
-      showToast(
-        locale === 'zh'
-          ? '已进入「工程模式」：完整 Zemax 镜头数据表、非球面系数与 8 步望远镜项目已就绪。'
-          : 'Engineer Mode active — full Lens Data Editor, conic constants & 8-step Telescope project ready.'
-      )
-    }
+  const handleExploreNewBlank = () => {
+    setExploreGhostPrescription(null)
+    setExploreShowGhost(false)
+    setExplorePrescription(createBlankPrescription())
+    setExploreSelectedSurfaceIndex(0)
+    showToast(
+      locale === 'zh'
+        ? '已新建探索空白台：点击右侧「凸透镜 / 凹透镜 / 反光镜」动手摆光路！'
+        : 'Blank exploration bench ready — add a Convex, Concave, or Mirror element on the right!'
+    )
   }
 
-  const handleNewBlankBench = () => {
+  const handleExploreAutoFocus = () => {
+    if (exploreAnalysis.metrics.bestFocusThickness === null || explorePrescription.surfaces.length === 0) return
+    const next = clonePrescription(explorePrescription)
+    next.surfaces[next.surfaces.length - 1].thickness = Number(exploreAnalysis.metrics.bestFocusThickness.toFixed(3))
+    setExplorePrescription(next)
+    showToast(
+      locale === 'zh'
+        ? `屏幕已自动对齐最清晰焦点：${exploreAnalysis.metrics.bestFocusThickness.toFixed(2)} mm`
+        : `Screen snapped to sharpest focus (${exploreAnalysis.metrics.bestFocusThickness.toFixed(2)} mm)`
+    )
+  }
+
+  const handleExploreOptimize = () => {
+    const before = clonePrescription(explorePrescription)
+    setExploreGhostPrescription(before)
+    setExploreShowGhost(true)
+    const targetEffl = exploreAnalysis.metrics.effl ? Math.round(exploreAnalysis.metrics.effl) : null
+    const minimizeLca = explorePrescription.surfaces.length >= 3
+    const res = optimizePrescription(explorePrescription, {
+      targetEffl,
+      minimizeLca,
+      maxIterations: 45
+    })
+    setExplorePrescription(res.prescription)
+    showToast(
+      locale === 'zh'
+        ? `一键变清晰完成：光斑 ${res.initialRmsUm.toFixed(1)} → ${res.finalRmsUm.toFixed(1)} µm（虚线为优化前）`
+        : `Auto-sharpened: spot ${res.initialRmsUm.toFixed(1)} → ${res.finalRmsUm.toFixed(1)} µm`
+    )
+  }
+
+  const handleExploreAssignGlass = (surfaceIndex: number, glassId: string) => {
+    if (surfaceIndex < 0 || surfaceIndex >= explorePrescription.surfaces.length) return
+    const next = clonePrescription(explorePrescription)
+    next.surfaces[surfaceIndex].material = glassId
+    setExplorePrescription(next)
+  }
+
+  const handleNewBlankBench = (forWalkthrough = false) => {
     const blank = createBlankPrescription()
+    if (forWalkthrough) {
+      blank.id = 'walkthrough-blank'
+    }
     setActiveChallenge(null)
     setActiveCloudDesign(null)
     setGhostPrescription(null)
@@ -409,7 +432,7 @@ export default function App() {
     setActiveGhostId('before-opt')
 
     const isProjectOptimizeStep =
-      guideVisible && !activeChallenge && guideCompletedRef.current === 4 && hasAchromaticGlassPair(prescription)
+      engineerGuideVisible && !activeChallenge && guideCompletedRef.current === 4 && hasAchromaticGlassPair(prescription)
 
     const targetEffl =
       activeChallenge?.targetEffl ??
@@ -447,26 +470,14 @@ export default function App() {
     )
   }
 
-  const handleCloseGuide = () => {
-    setGuideVisible(false)
-    try {
-      localStorage.setItem('opticbench.guide.dismissed.v1', '1')
-    } catch {
-      // Ignore storage errors
-    }
+  const handleToggleEngineerGuide = () => {
+    if (!hasEngineerGuide) return
+    setEngineerGuideVisible((cur) => !cur)
   }
 
-  const handleToggleGuide = () => {
-    setGuideVisible((cur) => {
-      const next = !cur
-      try {
-        localStorage.setItem('opticbench.guide.dismissed.v1', next ? '0' : '1')
-      } catch {
-        // Ignore storage errors
-      }
-      return next
-    })
-    if (tab !== 'workbench') navigateTab('workbench')
+  const handleToggleExploreGuide = () => {
+    if (!hasExploreGuide) return
+    setExploreGuideVisible((cur) => !cur)
   }
 
   const handleLaunchChallenge = (challenge: OpticalChallenge) => {
@@ -560,16 +571,16 @@ export default function App() {
     showToast(locale === 'zh' ? '已退出登录' : 'Signed out')
   }
 
-  // Strictly sequential progression for K-12 Explorer 5-mission adventure (Missions 1, 3, 4, 5 via live physics)
+  // Strictly sequential progression for K-12 Explorer 5-mission adventure (fully isolated in Explore tab)
   useEffect(() => {
-    if (audienceMode !== 'explorer' || !guideVisible || activeChallenge) return
+    if (tab !== 'explore' || !exploreGuideVisible) return
     const cur = explorerCompletedRef.current
-    const m = analysis.metrics
-    const lastSurf = prescription.surfaces[prescription.surfaces.length - 1]
+    const m = exploreAnalysis.metrics
+    const lastSurf = explorePrescription.surfaces[explorePrescription.surfaces.length - 1]
 
     if (cur === 0) {
-      // Mission 01: Focus sunlight with a convex singlet (screen aligned within 2.5 mm of best focus)
-      const isSinglet = prescription.surfaces.length === 2 && !prescription.surfaces.some((s) => s.material === 'MIRROR')
+      const isSinglet =
+        explorePrescription.surfaces.length === 2 && !explorePrescription.surfaces.some((s) => s.material === 'MIRROR')
       if (
         isSinglet &&
         m.effl !== null &&
@@ -584,10 +595,9 @@ export default function App() {
         setExplorerCompletedCount(1)
       }
     } else if (cur === 2) {
-      // Mission 03: Cure myopia by putting on concave glasses until rays land sharply on the retina
       if (
-        isMyopiaEyeModel(prescription) &&
-        isMyopiaGlassesWearing(prescription) &&
+        isMyopiaEyeModel(explorePrescription) &&
+        isMyopiaGlassesWearing(explorePrescription) &&
         m.bestFocusThickness !== null &&
         lastSurf &&
         Math.abs(lastSurf.thickness - m.bestFocusThickness) < 2.2 &&
@@ -597,16 +607,14 @@ export default function App() {
         setExplorerCompletedCount(3)
       }
     } else if (cur === 3) {
-      // Mission 04: Parabolic Solar Mirror with zero rainbow fringe
-      const hasMirror = prescription.surfaces.some((s) => s.material === 'MIRROR')
+      const hasMirror = explorePrescription.surfaces.some((s) => s.material === 'MIRROR')
       if (hasMirror && m.rmsSpotUm < 20 && (m.lcaMm === null || Math.abs(m.lcaMm) < 0.01)) {
         explorerCompletedRef.current = 4
         setExplorerCompletedCount(4)
       }
     } else if (cur === 4) {
-      // Mission 05: Star Telescope (Crown + Flint achromatic objective, |LCA| < 0.2, RMS < 35)
       if (
-        hasAchromaticGlassPair(prescription) &&
+        hasAchromaticGlassPair(explorePrescription) &&
         m.lcaMm !== null &&
         Math.abs(m.lcaMm) < 0.2 &&
         m.rmsSpotUm < 35
@@ -615,20 +623,18 @@ export default function App() {
         setExplorerCompletedCount(5)
       }
     }
-  }, [audienceMode, guideVisible, activeChallenge, prescription, analysis.metrics])
+  }, [tab, exploreGuideVisible, explorePrescription, exploreAnalysis.metrics])
 
   const completedLabCount = OPTICAL_CHALLENGES.filter((c) => challengeProgress[c.id]?.completed).length
   const isDiffLimited =
     analysis.metrics.airyRadiusUm !== null && analysis.metrics.rmsSpotUm <= analysis.metrics.airyRadiusUm
-  const imagePlaneLabel = isMyopiaEyeModel(prescription)
+  const exploreImagePlaneLabel = isMyopiaEyeModel(explorePrescription)
     ? locale === 'zh'
       ? '视网膜'
       : 'RETINA'
-    : audienceMode === 'explorer'
-      ? locale === 'zh'
-        ? '屏幕'
-        : 'SCREEN'
-      : 'IMG'
+    : locale === 'zh'
+      ? '屏幕'
+      : 'SCREEN'
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-[var(--bg-chrome)] text-[var(--text-primary)] lg:h-screen lg:flex-row lg:overflow-hidden">
@@ -654,6 +660,12 @@ export default function App() {
             onClick={() => navigateTab('workbench')}
             title={t.navWorkbench}
             icon={<Sliders className="h-4 w-4" />}
+          />
+          <RailButton
+            active={tab === 'explore'}
+            onClick={() => navigateTab('explore')}
+            title={t.navExplore}
+            icon={<GraduationCap className="h-4 w-4" />}
           />
           <RailButton
             active={tab === 'labs'}
@@ -725,60 +737,24 @@ export default function App() {
 
       {/* Main Application Shell */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* Quiet, High-Precision Top Strip (Wraps cleanly on narrow phones, crisp 44px on desktop!) */}
+        {/* Quiet, High-Precision Top Strip (Engineer default, Explore lives independently in left rail) */}
         <header className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 sm:h-11 sm:flex-nowrap sm:gap-3 sm:px-4 sm:py-0">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
-              onClick={() => setAudienceChooserOpen(true)}
-              title={locale === 'zh' ? '查看「探索模式 / 工程模式」对比与切换' : 'Compare Explore (K-12) vs Engineer modes'}
-              className="font-serif-plate shrink-0 text-base font-semibold tracking-tight text-[var(--text-primary)] hover:text-[var(--accent-vermilion)] transition-colors"
+              onClick={() => navigateTab('workbench')}
+              title="OpticBench"
+              className="font-serif-plate shrink-0 text-base font-semibold tracking-tight text-[var(--text-primary)] transition-colors hover:text-[var(--accent-vermilion)]"
             >
               OpticBench
             </button>
-
-            {/* Always-Visible Prominent Audience Mode Switcher (Engineer default, Explore 1-click away!) */}
-            {tab === 'workbench' && (
-              <div
-                role="group"
-                aria-label={locale === 'zh' ? '受众模式切换' : 'Audience mode'}
-                className="flex shrink-0 items-center border border-[var(--border-strong)] bg-[var(--bg-bench)] text-[11px]"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleSwitchAudienceMode('engineer')}
-                  title={locale === 'zh' ? '大学与工程师：完整 Zemax 镜面表与非球面优化' : 'University & Engineers: full Lens Data Editor & DLS'}
-                  className={`flex items-center gap-1 whitespace-nowrap px-2 py-1 font-semibold transition-colors ${
-                    audienceMode === 'engineer'
-                      ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Microscope className="h-3.5 w-3.5 shrink-0" />
-                  <span>{locale === 'zh' ? '工程' : 'Engineer'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSwitchAudienceMode('explorer')}
-                  title={locale === 'zh' ? '中小学生与初学者：大白话与生活实验' : 'K-12 & Beginners: everyday optics & plain language'}
-                  className={`flex items-center gap-1 whitespace-nowrap border-l border-[var(--border-strong)] px-2 py-1 font-semibold transition-colors ${
-                    audienceMode === 'explorer'
-                      ? 'bg-[var(--accent-vermilion)] text-white'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                  <span>{locale === 'zh' ? '探索' : 'Explore'}</span>
-                </button>
-              </div>
-            )}
 
             <span className="hidden text-[var(--border-strong)] sm:inline">/</span>
             {tab === 'workbench' ? (
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleNewBlankBench}
+                  onClick={() => handleNewBlankBench(false)}
                   title={t.newBlank}
                   className="flex shrink-0 items-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
                 >
@@ -792,6 +768,24 @@ export default function App() {
                   {locale === 'zh' && prescription.titleZh ? prescription.titleZh : prescription.title}
                 </span>
               </div>
+            ) : tab === 'explore' ? (
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <span className="shrink-0 bg-[var(--accent-vermilion)] px-2 py-0.5 text-[11px] font-semibold text-white">
+                  {t.navExplore}
+                </span>
+                <span
+                  className="hidden min-w-0 truncate text-xs font-medium text-[var(--text-secondary)] sm:inline"
+                  title={
+                    locale === 'zh' && explorePrescription.titleZh
+                      ? explorePrescription.titleZh
+                      : explorePrescription.title
+                  }
+                >
+                  {locale === 'zh' && explorePrescription.titleZh
+                    ? explorePrescription.titleZh
+                    : explorePrescription.title}
+                </span>
+              </div>
             ) : (
               <span className="truncate text-xs font-medium text-[var(--text-secondary)]">
                 {tab === 'labs' ? t.navLabs : t.navGallery}
@@ -802,19 +796,21 @@ export default function App() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {tab === 'workbench' && (
               <>
-                <button
-                  type="button"
-                  onClick={handleToggleGuide}
-                  className={`flex items-center gap-1.5 whitespace-nowrap border px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 ${
-                    guideVisible && !activeChallenge
-                      ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
-                      : 'border-[var(--border-strong)] bg-[var(--bg-bench)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                  }`}
-                  title={t.guide}
-                >
-                  <Compass className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t.guide}</span>
-                </button>
+                {hasEngineerGuide && (
+                  <button
+                    type="button"
+                    onClick={handleToggleEngineerGuide}
+                    className={`flex items-center gap-1.5 whitespace-nowrap border px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 ${
+                      engineerGuideVisible
+                        ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
+                        : 'border-[var(--border-strong)] bg-[var(--bg-bench)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                    title={t.guide}
+                  >
+                    <Compass className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.guide}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -828,13 +824,43 @@ export default function App() {
               </>
             )}
 
+            {tab === 'explore' && (
+              <>
+                {hasExploreGuide && (
+                  <button
+                    type="button"
+                    onClick={handleToggleExploreGuide}
+                    className={`flex items-center gap-1.5 whitespace-nowrap border px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 ${
+                      exploreGuideVisible
+                        ? 'border-[var(--accent-vermilion)] bg-[var(--bg-elevated)] text-[var(--accent-vermilion)]'
+                        : 'border-[var(--border-strong)] bg-[var(--bg-bench)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    }`}
+                    title={t.guide}
+                  >
+                    <Compass className="h-3.5 w-3.5 shrink-0" />
+                    <span>{t.guide}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleExploreOptimize}
+                  title={locale === 'zh' ? '一键变清晰' : 'Auto-Sharpen'}
+                  className="flex items-center gap-1.5 bg-[var(--accent-vermilion)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-vermilion-hover)] sm:px-3"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{locale === 'zh' ? '一键变清晰' : 'Auto-Sharpen'}</span>
+                </button>
+              </>
+            )}
+
             <span className="hidden font-mono-num border-l border-[var(--border-subtle)] pl-2.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)] md:inline">
               {user ? user.name || t.cloudConnected : cloudConfigured ? t.cloudConnected : t.localSandbox}
             </span>
           </div>
         </header>
 
-        {/* Workbench View */}
+        {/* Engineering Workbench View (Completely Isolated from Explore!) */}
         {tab === 'workbench' && (
           <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -850,259 +876,150 @@ export default function App() {
                     locale={locale}
                   />
                 </Suspense>
-              ) : audienceMode === 'explorer' ? (
-                <ExplorerMissionBar
-                  visible={guideVisible}
-                  completedCount={explorerCompletedCount}
-                  onClose={handleCloseGuide}
-                  onResetMissions={() => {
-                    explorerCompletedRef.current = 0
-                    setExplorerCompletedCount(0)
-                    handleSelectPreset('magnifying-glass')
-                    showToast(
-                      locale === 'zh'
-                        ? '已重置 5 关趣味探险，从第 01 关放大镜聚光开始吧！'
-                        : 'Explorer missions reset — start with Mission 01: Focus Sunlight!'
-                    )
-                  }}
-                  onMissionSunlight={() => {
-                    handleSelectPreset('magnifying-glass')
-                    canvasRef.current?.fitView()
-                    showToast(
-                      locale === 'zh'
-                        ? '拖动右侧「屏幕位置」或点「自动对齐最清晰点」，找到最烫的焦点！'
-                        : 'Slide Screen Position on the right (or click Snap to Sharpest Focus) to catch the hot spot!'
-                    )
-                  }}
-                  onMissionRainbow={() => {
-                    handleSelectPreset('rainbow-crystal')
-                    window.setTimeout(() => {
-                      canvasRef.current?.zoomToFocus()
-                      if (explorerCompletedRef.current === 1) {
-                        explorerCompletedRef.current = 2
-                        setExplorerCompletedCount(2)
-                      }
-                    }, 120)
-                    showToast(
-                      locale === 'zh'
-                        ? '看！彩虹水晶里蓝光（蓝线）比红光（红线）拐弯更狠，焦点分开了超过 2 mm！'
-                        : 'Look! Inside Rainbow Crystal, blue light bends harder than red light by over 2 mm!'
-                    )
-                  }}
-                  onMissionMyopia={() => {
-                    handleSelectPreset('myopia-eye')
-                    canvasRef.current?.fitView()
-                    showToast(
-                      locale === 'zh'
-                        ? '现在光线聚在视网膜前面（模糊）：点右侧「戴上近视凹透镜」把焦点推回视网膜！'
-                        : 'Light crosses BEFORE the retina (blurry) — click "Put On Concave Glasses" on the right!'
-                    )
-                  }}
-                  onMissionMirror={() => {
-                    handleSelectPreset('parabolic-telescope')
-                    canvasRef.current?.fitView()
-                  }}
-                  onMissionTelescope={() => {
-                    handleSelectPreset('achromatic-doublet')
-                    canvasRef.current?.fitView()
-                  }}
-                  onSwitchToEngineer={() => handleSwitchAudienceMode('engineer')}
-                  onOpenConcept={setActiveConcept}
-                  locale={locale}
-                />
               ) : (
-                <BeginnerGuide
-                  visible={guideVisible}
-                  completedCount={guideCompletedCount}
-                  onClose={handleCloseGuide}
-                  onResetProject={() => {
-                    applyWalkthroughAction('reset_project', prescription)
-                    showToast(
-                      locale === 'zh'
-                        ? '实战项目进度已重置，请从第 01 步开始！'
-                        : 'Project walkthrough reset — start from Step 01!'
-                    )
-                  }}
-                  onStepStartBlank={handleNewBlankBench}
-                  onStepAddSinglet={() => {
-                    const singlet = createProjectStarterSinglet()
-                    setActiveChallenge(null)
-                    setActiveCloudDesign(null)
-                    setGhostPrescription(null)
-                    setShowGhost(false)
-                    setPrescription(singlet)
-                    setSelectedSurfaceIndex(0)
-                    applyWalkthroughAction('insert_singlet', singlet)
-                    showToast(
-                      locale === 'zh'
-                        ? '已放进 N-BK7 单透镜：下一步点击「放大焦点诊断」查看色差与球差！'
-                        : 'Inserted N-BK7 Singlet — next, zoom into focus to inspect chromatic & spherical blur!'
-                    )
-                  }}
-                  onStepZoomFocus={() => {
-                    canvasRef.current?.zoomToFocus()
-                    applyWalkthroughAction('zoom_focus', prescription, analysis.metrics)
-                  }}
-                  onStepBuildDoublet={() => {
-                    const starterDoublet = createProjectStarterDoublet()
-                    setActiveChallenge(null)
-                    setActiveCloudDesign(null)
-                    setGhostPrescription(clonePrescription(prescription))
-                    setShowGhost(true)
-                    setPrescription(starterDoublet)
-                    setSelectedSurfaceIndex(0)
-                    canvasRef.current?.fitView()
-                    applyWalkthroughAction('insert_doublet', starterDoublet)
-                    showToast(
-                      locale === 'zh'
-                        ? '已搭建初始 N-BK7 + N-SF5 双合透镜，下一步运行「DLS 优化」自动消除色差！'
-                        : 'Starter N-BK7 + N-SF5 doublet placed — now run DLS Auto-Optimize to collapse color & blur!'
-                    )
-                  }}
-                  onStepOptimize={() => {
-                    const before = clonePrescription(prescription)
-                    setGhostPrescription(before)
-                    setShowGhost(true)
-                    setActiveGhostId('before-opt')
-                    const res = optimizePrescription(prescription, {
-                      targetEffl: 100,
-                      minimizeLca: true,
-                      maxIterations: 45
-                    })
-                    setPrescription(res.prescription)
-                    const nextMetrics = analyzeOpticalSystem(res.prescription, { fastMode: true }).metrics
-                    const walkRes = applyWalkthroughAction('run_optimize', res.prescription, nextMetrics)
-                    if (walkRes.rejectedReason !== 'optimize_targets_unmet') {
+                hasEngineerGuide && (
+                  <BeginnerGuide
+                    visible={engineerGuideVisible}
+                    completedCount={guideCompletedCount}
+                    onClose={() => setEngineerGuideVisible(false)}
+                    onResetProject={() => {
+                      applyWalkthroughAction('reset_project', prescription)
                       showToast(
                         locale === 'zh'
-                          ? `DLS 优化完成（${res.iterations} 步）：RMS ${res.initialRmsUm.toFixed(1)} → ${res.finalRmsUm.toFixed(1)} µm！`
-                          : `DLS Optimized (${res.iterations} steps): RMS ${res.initialRmsUm.toFixed(1)} → ${res.finalRmsUm.toFixed(1)} µm!`
+                          ? '实战项目进度已重置，请从第 01 步开始！'
+                          : 'Project walkthrough reset — start from Step 01!'
                       )
-                    }
-                  }}
-                  onStepAddField={() => {
-                    const next: OpticalPrescription = {
-                      ...prescription,
-                      source: { ...prescription.source, fieldAnglesDeg: [0, 5] }
-                    }
-                    setPrescription(next)
-                    setAnalysisTab('spot')
-                    applyWalkthroughAction('edit_fields', next)
-                    showToast(
-                      locale === 'zh'
-                        ? '已加入 0° / 5° 视场：可在下方点列图切换 0° 与 5° 对比离轴彗差！'
-                        : 'Added 0° / 5° fields — switch fields in the Spot Diagram below to inspect off-axis coma!'
-                    )
-                  }}
-                  onStepOpenSave={() => setDrawerOpen(true)}
-                  onStepOpenExport={() => setShareModalOpen(true)}
-                  onOpenLabs={() => navigateTab('labs')}
-                  onOpenConcept={setActiveConcept}
-                  locale={locale}
-                />
+                    }}
+                    onStepStartBlank={() => handleNewBlankBench(true)}
+                    onStepAddSinglet={() => {
+                      const singlet = createProjectStarterSinglet()
+                      setActiveChallenge(null)
+                      setActiveCloudDesign(null)
+                      setGhostPrescription(null)
+                      setShowGhost(false)
+                      setPrescription(singlet)
+                      setSelectedSurfaceIndex(0)
+                      applyWalkthroughAction('insert_singlet', singlet)
+                      showToast(
+                        locale === 'zh'
+                          ? '已放进 N-BK7 单透镜：下一步点击「放大焦点诊断」查看色差与球差！'
+                          : 'Inserted N-BK7 Singlet — next, zoom into focus to inspect chromatic & spherical blur!'
+                      )
+                    }}
+                    onStepZoomFocus={() => {
+                      canvasRef.current?.zoomToFocus()
+                      applyWalkthroughAction('zoom_focus', prescription, analysis.metrics)
+                    }}
+                    onStepBuildDoublet={() => {
+                      const starterDoublet = createProjectStarterDoublet()
+                      setActiveChallenge(null)
+                      setActiveCloudDesign(null)
+                      setGhostPrescription(clonePrescription(prescription))
+                      setShowGhost(true)
+                      setPrescription(starterDoublet)
+                      setSelectedSurfaceIndex(0)
+                      canvasRef.current?.fitView()
+                      applyWalkthroughAction('insert_doublet', starterDoublet)
+                      showToast(
+                        locale === 'zh'
+                          ? '已搭建初始 N-BK7 + N-SF5 双合透镜，下一步运行「DLS 优化」自动消除色差！'
+                          : 'Starter N-BK7 + N-SF5 doublet placed — now run DLS Auto-Optimize to collapse color & blur!'
+                      )
+                    }}
+                    onStepOptimize={() => {
+                      const before = clonePrescription(prescription)
+                      setGhostPrescription(before)
+                      setShowGhost(true)
+                      setActiveGhostId('before-opt')
+                      const res = optimizePrescription(prescription, {
+                        targetEffl: 100,
+                        minimizeLca: true,
+                        maxIterations: 45
+                      })
+                      setPrescription(res.prescription)
+                      const nextMetrics = analyzeOpticalSystem(res.prescription, { fastMode: true }).metrics
+                      const walkRes = applyWalkthroughAction('run_optimize', res.prescription, nextMetrics)
+                      if (walkRes.rejectedReason !== 'optimize_targets_unmet') {
+                        showToast(
+                          locale === 'zh'
+                            ? `DLS 优化完成（${res.iterations} 步）：RMS ${res.initialRmsUm.toFixed(1)} → ${res.finalRmsUm.toFixed(1)} µm！`
+                            : `DLS Optimized (${res.iterations} steps): RMS ${res.initialRmsUm.toFixed(1)} → ${res.finalRmsUm.toFixed(1)} µm!`
+                        )
+                      }
+                    }}
+                    onStepAddField={() => {
+                      const next: OpticalPrescription = {
+                        ...prescription,
+                        source: { ...prescription.source, fieldAnglesDeg: [0, 5] }
+                      }
+                      setPrescription(next)
+                      setAnalysisTab('spot')
+                      applyWalkthroughAction('edit_fields', next)
+                      showToast(
+                        locale === 'zh'
+                          ? '已加入 0° / 5° 视场：可在下方点列图切换 0° 与 5° 对比离轴彗差！'
+                          : 'Added 0° / 5° fields — switch fields in the Spot Diagram below to inspect off-axis coma!'
+                      )
+                    }}
+                    onStepOpenSave={() => setDrawerOpen(true)}
+                    onStepOpenExport={() => setShareModalOpen(true)}
+                    onOpenLabs={() => navigateTab('labs')}
+                    onOpenConcept={setActiveConcept}
+                    locale={locale}
+                  />
+                )
               )}
 
-              {/* Ruled First-Order Telemetry Register (Adapts smoothly for Explorer vs Engineer Mode) */}
+              {/* Engineering First-Order Telemetry Register */}
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-1.5 text-xs">
-                {audienceMode === 'explorer' ? (
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                  <MetricItem
+                    label={t.metrics.effl}
+                    value={analysis.metrics.effl !== null ? `${analysis.metrics.effl.toFixed(2)} mm` : '∞'}
+                    onClick={() => setActiveConcept('effl')}
+                  />
+                  <MetricItem
+                    label={t.metrics.bfl}
+                    value={analysis.metrics.bfl !== null ? `${analysis.metrics.bfl.toFixed(2)} mm` : '—'}
+                    onClick={() => setActiveConcept('bfl')}
+                  />
+                  <MetricItem
+                    label={t.metrics.fnum}
+                    value={analysis.metrics.fNumber !== null ? `F/${analysis.metrics.fNumber.toFixed(2)}` : '—'}
+                    onClick={() => setActiveConcept('fnum')}
+                  />
+                  <MetricItem
+                    label={t.metrics.rms}
+                    value={
+                      analysis.metrics.rmsSpotUm < 1000
+                        ? `${analysis.metrics.rmsSpotUm.toFixed(1)} µm`
+                        : `${(analysis.metrics.rmsSpotUm / 1000).toFixed(2)} mm`
+                    }
+                    highlight={isDiffLimited ? 'emerald' : undefined}
+                    onClick={() => setActiveConcept('rms')}
+                  />
+                  {analysis.metrics.offAxisRmsSpotUm !== null && (
                     <MetricItem
-                      label={locale === 'zh' ? '焦距' : 'Focal Length'}
-                      value={analysis.metrics.effl !== null ? `${analysis.metrics.effl.toFixed(1)} mm` : '∞'}
-                      onClick={() => setActiveConcept('effl')}
-                    />
-                    <MetricItem
-                      label={locale === 'zh' ? '聚焦清晰度' : 'Clarity'}
+                      label={locale === 'zh' ? '离轴 RMS' : 'Off-Axis RMS'}
                       value={
-                        analysis.metrics.rmsSpotUm < 40
-                          ? locale === 'zh'
-                            ? `非常清晰 (${analysis.metrics.rmsSpotUm.toFixed(1)} µm)`
-                            : `Razor Sharp (${analysis.metrics.rmsSpotUm.toFixed(1)} µm)`
-                          : analysis.metrics.rmsSpotUm < 260
-                            ? locale === 'zh'
-                              ? `较清晰 (${analysis.metrics.rmsSpotUm.toFixed(0)} µm)`
-                              : `Good (${analysis.metrics.rmsSpotUm.toFixed(0)} µm)`
-                            : locale === 'zh'
-                              ? `较模糊 (${analysis.metrics.rmsSpotUm.toFixed(0)} µm)`
-                              : `Blurry (${analysis.metrics.rmsSpotUm.toFixed(0)} µm)`
+                        analysis.metrics.offAxisRmsSpotUm < 1000
+                          ? `${analysis.metrics.offAxisRmsSpotUm.toFixed(1)} µm`
+                          : `${(analysis.metrics.offAxisRmsSpotUm / 1000).toFixed(2)} mm`
                       }
-                      highlight={analysis.metrics.rmsSpotUm < 40 ? 'emerald' : undefined}
-                      onClick={() => setActiveConcept('rms')}
+                      onClick={() => setActiveConcept('field')}
                     />
-                    <MetricItem
-                      label={locale === 'zh' ? '彩虹色边' : 'Rainbow Edge'}
-                      value={
-                        analysis.metrics.lcaMm === null
-                          ? '—'
-                          : Math.abs(analysis.metrics.lcaMm) < 0.15
-                            ? locale === 'zh'
-                              ? '几乎没有!'
-                              : 'None!'
-                            : `${Math.abs(analysis.metrics.lcaMm).toFixed(2)} mm`
-                      }
-                      highlight={
-                        analysis.metrics.lcaMm !== null && Math.abs(analysis.metrics.lcaMm) < 0.15
-                          ? 'emerald'
-                          : undefined
-                      }
-                      onClick={() => setActiveConcept('lca')}
-                    />
-                    <MetricItem
-                      label={locale === 'zh' ? '光束宽度' : 'Beam Width'}
-                      value={`${prescription.source.entrancePupilDiameter.toFixed(0)} mm`}
-                      onClick={() => setActiveConcept('epd')}
-                    />
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                    <MetricItem
-                      label={t.metrics.effl}
-                      value={analysis.metrics.effl !== null ? `${analysis.metrics.effl.toFixed(2)} mm` : '∞'}
-                      onClick={() => setActiveConcept('effl')}
-                    />
-                    <MetricItem
-                      label={t.metrics.bfl}
-                      value={analysis.metrics.bfl !== null ? `${analysis.metrics.bfl.toFixed(2)} mm` : '—'}
-                      onClick={() => setActiveConcept('bfl')}
-                    />
-                    <MetricItem
-                      label={t.metrics.fnum}
-                      value={analysis.metrics.fNumber !== null ? `F/${analysis.metrics.fNumber.toFixed(2)}` : '—'}
-                      onClick={() => setActiveConcept('fnum')}
-                    />
-                    <MetricItem
-                      label={t.metrics.rms}
-                      value={
-                        analysis.metrics.rmsSpotUm < 1000
-                          ? `${analysis.metrics.rmsSpotUm.toFixed(1)} µm`
-                          : `${(analysis.metrics.rmsSpotUm / 1000).toFixed(2)} mm`
-                      }
-                      highlight={isDiffLimited ? 'emerald' : undefined}
-                      onClick={() => setActiveConcept('rms')}
-                    />
-                    {analysis.metrics.offAxisRmsSpotUm !== null && (
-                      <MetricItem
-                        label={locale === 'zh' ? '离轴 RMS' : 'Off-Axis RMS'}
-                        value={
-                          analysis.metrics.offAxisRmsSpotUm < 1000
-                            ? `${analysis.metrics.offAxisRmsSpotUm.toFixed(1)} µm`
-                            : `${(analysis.metrics.offAxisRmsSpotUm / 1000).toFixed(2)} mm`
-                        }
-                        onClick={() => setActiveConcept('field')}
-                      />
-                    )}
-                    <MetricItem
-                      label={t.metrics.lca}
-                      value={analysis.metrics.lcaMm !== null ? `${analysis.metrics.lcaMm.toFixed(3)} mm` : '—'}
-                      onClick={() => setActiveConcept('lca')}
-                    />
-                    <MetricItem
-                      label={t.metrics.lsa}
-                      value={analysis.metrics.lsaMm !== null ? `${analysis.metrics.lsaMm.toFixed(2)} mm` : '—'}
-                      onClick={() => setActiveConcept('lsa')}
-                    />
-                  </div>
-                )}
+                  )}
+                  <MetricItem
+                    label={t.metrics.lca}
+                    value={analysis.metrics.lcaMm !== null ? `${analysis.metrics.lcaMm.toFixed(3)} mm` : '—'}
+                    onClick={() => setActiveConcept('lca')}
+                  />
+                  <MetricItem
+                    label={t.metrics.lsa}
+                    value={analysis.metrics.lsaMm !== null ? `${analysis.metrics.lsaMm.toFixed(2)} mm` : '—'}
+                    onClick={() => setActiveConcept('lsa')}
+                  />
+                </div>
 
                 <button
                   type="button"
@@ -1132,28 +1049,13 @@ export default function App() {
                 onToggleGhost={() => setShowGhost((v) => !v)}
                 selectedSurfaceIndex={selectedSurfaceIndex}
                 onSelectSurface={setSelectedSurfaceIndex}
-                onUserZoomFocus={() => {
-                  if (audienceMode === 'explorer') {
-                    if (
-                      guideVisible &&
-                      !activeChallenge &&
-                      explorerCompletedRef.current === 1 &&
-                      analysis.metrics.lcaMm !== null &&
-                      Math.abs(analysis.metrics.lcaMm) >= 1.5
-                    ) {
-                      explorerCompletedRef.current = 2
-                      setExplorerCompletedCount(2)
-                    }
-                  } else {
-                    applyWalkthroughAction('zoom_focus', prescription, analysis.metrics)
-                  }
-                }}
-                imagePlaneLabel={imagePlaneLabel}
+                onUserZoomFocus={() => applyWalkthroughAction('zoom_focus', prescription, analysis.metrics)}
+                imagePlaneLabel="IMG"
                 theme={theme}
                 locale={locale}
               />
 
-              {/* Bottom 3-Plate Diagnostic Dock */}
+              {/* Bottom 4-Plate Diagnostic Dock */}
               <AnalysisDock
                 prescription={prescription}
                 analysis={analysis}
@@ -1167,48 +1069,218 @@ export default function App() {
               />
             </div>
 
-            {/* Right Panel: Explorer K-12 Playground OR Engineer LDE Spreadsheet */}
-            {audienceMode === 'explorer' ? (
-              <Suspense
-                fallback={
-                  <aside className="flex h-full w-full items-center justify-center border-l border-[var(--border-strong)] bg-[var(--bg-panel)] text-xs text-[var(--text-muted)] lg:w-[412px] lg:shrink-0">
-                    Loading Explorer...
-                  </aside>
-                }
-              >
-                <ExplorerSidebar
-                  prescription={prescription}
-                  metrics={analysis.metrics}
-                  onSelectDiscovery={(id) => {
-                    handleSelectPreset(id)
-                    window.setTimeout(() => canvasRef.current?.fitView(), 40)
+            <LensDataEditor
+              prescription={prescription}
+              metrics={analysis.metrics}
+              selectedSurfaceIndex={selectedSurfaceIndex}
+              onSelectSurface={setSelectedSurfaceIndex}
+              onChangePrescription={(next, action) => {
+                setPrescription(next)
+                if (action) applyWalkthroughAction(action, next)
+              }}
+              onAutoFocus={handleAutoFocus}
+              onOpenConcept={setActiveConcept}
+              theme={theme}
+              locale={locale}
+            />
+          </main>
+        )}
+
+        {/* Independent K-12 Explore Mode View (Zero cross-contamination with Engineering Workbench) */}
+        {tab === 'explore' && (
+          <main className="flex min-h-0 flex-1 flex-col lg:flex-row">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {hasExploreGuide && (
+                <ExplorerMissionBar
+                  visible={exploreGuideVisible}
+                  completedCount={explorerCompletedCount}
+                  onClose={() => setExploreGuideVisible(false)}
+                  onResetMissions={() => {
+                    explorerCompletedRef.current = 0
+                    setExplorerCompletedCount(0)
+                    handleSelectExplorePreset('magnifying-glass')
+                    showToast(
+                      locale === 'zh'
+                        ? '已重置 5 关趣味探险，从第 01 关放大镜聚光开始吧！'
+                        : 'Explorer missions reset — start with Mission 01: Focus Sunlight!'
+                    )
                   }}
-                  onChangePrescription={(next) => setPrescription(next)}
-                  onAutoFocus={handleAutoFocus}
-                  onOptimize={handleAutoOptimize}
-                  onNewBlank={handleNewBlankBench}
-                  onSwitchToEngineer={() => handleSwitchAudienceMode('engineer')}
+                  onMissionSunlight={() => {
+                    handleSelectExplorePreset('magnifying-glass')
+                    exploreCanvasRef.current?.fitView()
+                    showToast(
+                      locale === 'zh'
+                        ? '拖动右侧「屏幕位置」或点「自动对齐最清晰点」，找到最烫的焦点！'
+                        : 'Slide Screen Position on the right (or click Snap to Sharpest Focus) to catch the hot spot!'
+                    )
+                  }}
+                  onMissionRainbow={() => {
+                    handleSelectExplorePreset('rainbow-crystal')
+                    window.setTimeout(() => {
+                      exploreCanvasRef.current?.zoomToFocus()
+                      if (explorerCompletedRef.current === 1) {
+                        explorerCompletedRef.current = 2
+                        setExplorerCompletedCount(2)
+                      }
+                    }, 120)
+                    showToast(
+                      locale === 'zh'
+                        ? '看！彩虹水晶里蓝光（蓝线）比红光（红线）拐弯更狠，焦点分开了超过 2 mm！'
+                        : 'Look! Inside Rainbow Crystal, blue light bends harder than red light by over 2 mm!'
+                    )
+                  }}
+                  onMissionMyopia={() => {
+                    handleSelectExplorePreset('myopia-eye')
+                    exploreCanvasRef.current?.fitView()
+                    showToast(
+                      locale === 'zh'
+                        ? '现在光线聚在视网膜前面（模糊）：点右侧「戴上近视凹透镜」把焦点推回视网膜！'
+                        : 'Light crosses BEFORE the retina (blurry) — click "Put On Concave Glasses" on the right!'
+                    )
+                  }}
+                  onMissionMirror={() => {
+                    handleSelectExplorePreset('parabolic-telescope')
+                    exploreCanvasRef.current?.fitView()
+                  }}
+                  onMissionTelescope={() => {
+                    handleSelectExplorePreset('achromatic-doublet')
+                    exploreCanvasRef.current?.fitView()
+                  }}
                   onOpenConcept={setActiveConcept}
-                  theme={theme}
                   locale={locale}
                 />
-              </Suspense>
-            ) : (
-              <LensDataEditor
-                prescription={prescription}
-                metrics={analysis.metrics}
-                selectedSurfaceIndex={selectedSurfaceIndex}
-                onSelectSurface={setSelectedSurfaceIndex}
-                onChangePrescription={(next, action) => {
-                  setPrescription(next)
-                  if (action) applyWalkthroughAction(action, next)
+              )}
+
+              {/* Explorer Friendly Telemetry Register */}
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-1.5 text-xs">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                  <MetricItem
+                    label={locale === 'zh' ? '焦距' : 'Focal Length'}
+                    value={exploreAnalysis.metrics.effl !== null ? `${exploreAnalysis.metrics.effl.toFixed(1)} mm` : '∞'}
+                    onClick={() => setActiveConcept('effl')}
+                  />
+                  <MetricItem
+                    label={locale === 'zh' ? '聚焦清晰度' : 'Clarity'}
+                    value={
+                      exploreAnalysis.metrics.rmsSpotUm < 40
+                        ? locale === 'zh'
+                          ? `非常清晰 (${exploreAnalysis.metrics.rmsSpotUm.toFixed(1)} µm)`
+                          : `Razor Sharp (${exploreAnalysis.metrics.rmsSpotUm.toFixed(1)} µm)`
+                        : exploreAnalysis.metrics.rmsSpotUm < 260
+                          ? locale === 'zh'
+                            ? `较清晰 (${exploreAnalysis.metrics.rmsSpotUm.toFixed(0)} µm)`
+                            : `Good (${exploreAnalysis.metrics.rmsSpotUm.toFixed(0)} µm)`
+                          : locale === 'zh'
+                            ? `较模糊 (${exploreAnalysis.metrics.rmsSpotUm.toFixed(0)} µm)`
+                            : `Blurry (${exploreAnalysis.metrics.rmsSpotUm.toFixed(0)} µm)`
+                    }
+                    highlight={exploreAnalysis.metrics.rmsSpotUm < 40 ? 'emerald' : undefined}
+                    onClick={() => setActiveConcept('rms')}
+                  />
+                  <MetricItem
+                    label={locale === 'zh' ? '彩虹色边' : 'Rainbow Edge'}
+                    value={
+                      exploreAnalysis.metrics.lcaMm === null
+                        ? '—'
+                        : Math.abs(exploreAnalysis.metrics.lcaMm) < 0.15
+                          ? locale === 'zh'
+                            ? '几乎没有!'
+                            : 'None!'
+                          : `${Math.abs(exploreAnalysis.metrics.lcaMm).toFixed(2)} mm`
+                    }
+                    highlight={
+                      exploreAnalysis.metrics.lcaMm !== null && Math.abs(exploreAnalysis.metrics.lcaMm) < 0.15
+                        ? 'emerald'
+                        : undefined
+                    }
+                    onClick={() => setActiveConcept('lca')}
+                  />
+                  <MetricItem
+                    label={locale === 'zh' ? '光束宽度' : 'Beam Width'}
+                    value={`${explorePrescription.source.entrancePupilDiameter.toFixed(0)} mm`}
+                    onClick={() => setActiveConcept('epd')}
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveConcept('throughput')}
+                  className="font-mono-num text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+                >
+                  {t.metrics.throughput}:{' '}
+                  <span
+                    className={
+                      exploreAnalysis.metrics.throughputPct < 90
+                        ? 'font-semibold text-[var(--accent-crimson)]'
+                        : 'text-[var(--text-primary)]'
+                    }
+                  >
+                    {exploreAnalysis.metrics.throughputPct.toFixed(0)}%
+                  </span>
+                </button>
+              </div>
+
+              <OpticalCanvas
+                ref={exploreCanvasRef}
+                prescription={explorePrescription}
+                analysis={exploreAnalysis}
+                ghostAnalysis={exploreGhostAnalysis}
+                showGhost={exploreShowGhost}
+                onToggleGhost={() => setExploreShowGhost((v) => !v)}
+                selectedSurfaceIndex={exploreSelectedSurfaceIndex}
+                onSelectSurface={setExploreSelectedSurfaceIndex}
+                onUserZoomFocus={() => {
+                  if (
+                    exploreGuideVisible &&
+                    explorerCompletedRef.current === 1 &&
+                    exploreAnalysis.metrics.lcaMm !== null &&
+                    Math.abs(exploreAnalysis.metrics.lcaMm) >= 1.5
+                  ) {
+                    explorerCompletedRef.current = 2
+                    setExplorerCompletedCount(2)
+                  }
                 }}
-                onAutoFocus={handleAutoFocus}
+                imagePlaneLabel={exploreImagePlaneLabel}
+                theme={theme}
+                locale={locale}
+              />
+
+              <AnalysisDock
+                prescription={explorePrescription}
+                analysis={exploreAnalysis}
+                selectedSurfaceIndex={exploreSelectedSurfaceIndex}
+                activeTab={exploreAnalysisTab}
+                onTabChange={setExploreAnalysisTab}
+                onAssignGlass={handleExploreAssignGlass}
                 onOpenConcept={setActiveConcept}
                 theme={theme}
                 locale={locale}
               />
-            )}
+            </div>
+
+            <Suspense
+              fallback={
+                <aside className="flex h-full w-full items-center justify-center border-l border-[var(--border-strong)] bg-[var(--bg-panel)] text-xs text-[var(--text-muted)] lg:w-[412px] lg:shrink-0">
+                  Loading Explorer...
+                </aside>
+              }
+            >
+              <ExplorerSidebar
+                prescription={explorePrescription}
+                metrics={exploreAnalysis.metrics}
+                onSelectDiscovery={(id) => {
+                  handleSelectExplorePreset(id)
+                  window.setTimeout(() => exploreCanvasRef.current?.fitView(), 40)
+                }}
+                onChangePrescription={(next) => setExplorePrescription(next)}
+                onAutoFocus={handleExploreAutoFocus}
+                onOptimize={handleExploreOptimize}
+                onNewBlank={handleExploreNewBlank}
+                onOpenConcept={setActiveConcept}
+                theme={theme}
+                locale={locale}
+              />
+            </Suspense>
           </main>
         )}
 
@@ -1248,6 +1320,13 @@ export default function App() {
                 setPrescription(clonePrescription(p))
                 setSelectedSurfaceIndex(0)
                 navigateTab('workbench')
+              }}
+              onOpenExplorePreset={(p) => {
+                setExploreGhostPrescription(null)
+                setExploreShowGhost(false)
+                setExplorePrescription(clonePrescription(p))
+                setExploreSelectedSurfaceIndex(0)
+                navigateTab('explore')
               }}
               onForkDesign={handleForkDesign}
               onOpenPublishDrawer={() => setDrawerOpen(true)}
@@ -1326,35 +1405,19 @@ export default function App() {
           <ShareExportModal
             open={shareModalOpen}
             onClose={() => setShareModalOpen(false)}
-            prescription={prescription}
-            activeCloudDesign={activeCloudDesign}
-            onExportPng={() => canvasRef.current?.exportPng() ?? null}
+            prescription={tab === 'explore' ? explorePrescription : prescription}
+            activeCloudDesign={tab === 'explore' ? null : activeCloudDesign}
+            onExportPng={() => (tab === 'explore' ? exploreCanvasRef : canvasRef).current?.exportPng() ?? null}
             onExportCompleted={() => applyWalkthroughAction('export_or_copy', prescription, analysis.metrics)}
             onImportPrescription={(imported) => {
               setActiveChallenge(null)
               setActiveCloudDesign(null)
               setPrescription(clonePrescription(imported))
               setSelectedSurfaceIndex(0)
+              navigateTab('workbench')
               showToast(`Imported "${imported.title}"`)
             }}
             locale={locale}
-          />
-        )}
-
-        {audienceChooserOpen && (
-          <AudienceChooserModal
-            open={audienceChooserOpen}
-            onChoose={(mode) => handleSwitchAudienceMode(mode, true)}
-            onDismiss={() => {
-              try {
-                localStorage.setItem(AUDIENCE_STORAGE_KEY, audienceMode)
-              } catch {
-                // Ignore storage errors
-              }
-              setAudienceChooserOpen(false)
-            }}
-            locale={locale}
-            onToggleLocale={() => setLocale((l) => (l === 'en' ? 'zh' : 'en'))}
           />
         )}
       </Suspense>

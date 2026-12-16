@@ -10,6 +10,7 @@ interface GalleryViewProps {
   publicDesigns: StoredDesign[]
   loading: boolean
   onOpenPrescription: (p: OpticalPrescription, designMeta?: StoredDesign) => void
+  onOpenExplorePreset: (p: OpticalPrescription) => void
   onForkDesign: (design: StoredDesign) => void
   onOpenPublishDrawer: () => void
   theme: 'dark' | 'light'
@@ -20,6 +21,7 @@ export function GalleryView({
   publicDesigns,
   loading,
   onOpenPrescription,
+  onOpenExplorePreset,
   onForkDesign,
   onOpenPublishDrawer,
   theme,
@@ -229,11 +231,11 @@ export function GalleryView({
                   <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
                     <button
                       type="button"
-                      onClick={() => onOpenPrescription(p)}
+                      onClick={() => onOpenExplorePreset(p)}
                       className="flex w-full items-center justify-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--accent-vermilion)] hover:text-white"
                     >
                       <Play className="h-3.5 w-3.5" />
-                      <span>{t.gallery.openBench}</span>
+                      <span>{locale === 'zh' ? '在探索模式打开' : 'Open in Explore'}</span>
                     </button>
                   </div>
                 </article>

@@ -3,7 +3,8 @@ export type Locale = 'en' | 'zh'
 export const COPY = {
   en: {
     appTagline: 'Browser Optical Ray-Tracing Lab',
-    navWorkbench: 'Workbench',
+    navWorkbench: 'Engineer Workbench',
+    navExplore: 'Explore (K-12)',
     navLabs: 'Guided Labs',
     navGallery: 'Library & Presets',
     presets: 'Presets',
@@ -151,7 +152,8 @@ export const COPY = {
   },
   zh: {
     appTagline: '浏览器交互式光学实验室',
-    navWorkbench: '光学工作台',
+    navWorkbench: '工程工作台',
+    navExplore: '探索模式（中小学）',
     navLabs: '闯关实验',
     navGallery: '预设库与社区方案',
     presets: '经典镜头',

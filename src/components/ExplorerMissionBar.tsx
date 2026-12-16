@@ -26,7 +26,6 @@ interface ExplorerMissionBarProps {
   onMissionMyopia: () => void
   onMissionMirror: () => void
   onMissionTelescope: () => void
-  onSwitchToEngineer: () => void
   onOpenConcept: (id: ConceptId) => void
   locale: Locale
 }
@@ -54,7 +53,6 @@ export function ExplorerMissionBar({
   onMissionMyopia,
   onMissionMirror,
   onMissionTelescope,
-  onSwitchToEngineer,
   onOpenConcept,
   locale
 }: ExplorerMissionBarProps) {
@@ -256,10 +254,10 @@ export function ExplorerMissionBar({
             </div>
             <button
               type="button"
-              onClick={onSwitchToEngineer}
-              className="shrink-0 bg-[var(--accent-primary)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)]"
+              onClick={onResetMissions}
+              className="shrink-0 border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
             >
-              {isZh ? '进阶到工程模式 →' : 'Level Up to Engineer Mode →'}
+              {isZh ? '再玩一次' : 'Play Again'}
             </button>
           </div>
         ) : (
