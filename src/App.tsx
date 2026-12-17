@@ -41,7 +41,7 @@ const MyDesignsDrawer = lazy(() =>
 const ShareExportModal = lazy(() =>
   import('./components/ShareExportModal').then((m) => ({ default: m.ShareExportModal }))
 )
-import { COPY, Locale } from './i18n'
+import { COPY, Locale, localizeBackendError, localizeMaterialName } from './i18n'
 import {
   AuthUser,
   StoredChallengeProgress,
@@ -115,8 +115,20 @@ function getInitialTabFromPath(): ActiveTab {
   return 'workbench'
 }
 
+function getInitialLocale(): Locale {
+  try {
+    const saved = window.localStorage.getItem('opticbench.locale')
+    if (saved === 'zh' || saved === 'en') return saved
+  } catch {
+    // Ignore storage access issues
+  }
+  return 'en'
+}
+
 export default function App() {
-  const [locale, setLocale] = useState<Locale>('en')
+  const [locale, setLocale] = useState<Locale>(getInitialLocale)
+  const localeRef = useRef<Locale>(locale)
+  localeRef.current = locale
   // Default to Optical Monograph Archival Vellum (Light) world — zero generic AI dark-slate vibe!
   const [theme, setTheme] = useState<'dark' | 'light'>('light')
   const [tab, setTab] = useState<ActiveTab>(getInitialTabFromPath)
@@ -230,6 +242,19 @@ export default function App() {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
 
+  useEffect(() => {
+    document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
+    document.title =
+      locale === 'zh'
+        ? 'OpticBench — 浏览器交互式光学实验室'
+        : 'OpticBench — Interactive Optical Ray-Tracing Laboratory'
+    try {
+      window.localStorage.setItem('opticbench.locale', locale)
+    } catch {
+      // Ignore storage access issues
+    }
+  }, [locale])
+
   const analysis = useMemo(() => analyzeOpticalSystem(prescription), [prescription])
   const ghostAnalysis = useMemo(
     () => (ghostPrescription ? analyzeOpticalSystem(ghostPrescription) : null),
@@ -274,7 +299,12 @@ export default function App() {
         if (decoded && !cancelled) {
           setPrescription(decoded)
           setTab('workbench')
-          showToast(`Loaded shared lens: ${decoded.title}`)
+          const isZh = localeRef.current === 'zh'
+          showToast(
+            isZh
+              ? `已加载分享镜头：${decoded.titleZh || decoded.title}`
+              : `Loaded shared lens: ${decoded.title}`
+          )
         }
       }
 
@@ -285,7 +315,12 @@ export default function App() {
           setPrescription(clonePrescription(shared.prescription))
           setActiveCloudDesign(shared)
           setTab('workbench')
-          showToast(`Loaded shared design "${shared.title}" by ${shared.author_name}`)
+          const isZh = localeRef.current === 'zh'
+          showToast(
+            isZh
+              ? `已加载「${shared.title}」（作者：${shared.author_name}）`
+              : `Loaded shared design "${shared.title}" by ${shared.author_name}`
+          )
         }
       }
     }
@@ -463,10 +498,11 @@ export default function App() {
     next.surfaces[surfaceIndex].material = glassId
     setPrescription(next)
     applyWalkthroughAction('edit_surface', next)
+    const matLabel = localizeMaterialName(glassId, locale)
     showToast(
       locale === 'zh'
-        ? `表面 #${surfaceIndex + 1} 已更换为 ${glassId}`
-        : `Surface #${surfaceIndex + 1} material set to ${glassId}`
+        ? `表面 #${surfaceIndex + 1} 已更换为 ${matLabel}`
+        : `Surface #${surfaceIndex + 1} material set to ${matLabel}`
     )
   }
 
@@ -501,7 +537,7 @@ export default function App() {
       metrics: analysis.metrics
     })
     if (res.error) {
-      showToast(res.error)
+      showToast(localizeBackendError(res.error, locale))
       return
     }
     if (res.design) {
@@ -519,11 +555,12 @@ export default function App() {
   }
 
   const handleForkDesign = async (design: StoredDesign) => {
-    const forkedTitle = `${design.title} (Remix)`
+    const forkedTitle = locale === 'zh' ? `${design.title}（派生）` : `${design.title} (Remix)`
     const forkedPrescription: OpticalPrescription = {
       ...clonePrescription(design.prescription),
       id: `fork-${Date.now()}`,
-      title: forkedTitle
+      title: forkedTitle,
+      titleZh: locale === 'zh' ? forkedTitle : design.prescription.titleZh
     }
     setPrescription(forkedPrescription)
     setActiveChallenge(null)
@@ -535,7 +572,7 @@ export default function App() {
       const saved = await saveOpticalDesign({
         user,
         title: forkedTitle,
-        description: `Forked from ${design.author_name}`,
+        description: locale === 'zh' ? `派生自 ${design.author_name}` : `Forked from ${design.author_name}`,
         isPublic: false,
         prescription: forkedPrescription,
         metrics: analyzeOpticalSystem(forkedPrescription, { fastMode: true }).metrics,
@@ -546,7 +583,7 @@ export default function App() {
         await refreshCloudCollections(user)
       }
     }
-    showToast(locale === 'zh' ? `已 Fork「${design.title}」到工作台` : `Forked "${design.title}" into your workbench`)
+    showToast(locale === 'zh' ? `已派生「${design.title}」到工作台` : `Forked "${design.title}" into your workbench`)
   }
 
   const handleCaptureSnapshot = async (label: string) => {
@@ -640,7 +677,7 @@ export default function App() {
     <div className="flex min-h-screen w-full flex-col bg-[var(--bg-chrome)] text-[var(--text-primary)] lg:h-screen lg:flex-row lg:overflow-hidden">
       {/* Committed Prussian Optical Navy Navigation Rail (Left on Desktop, Compact Top Strip on Mobile) */}
       <nav
-        aria-label="Primary navigation"
+        aria-label={locale === 'zh' ? '主导航' : 'Primary navigation'}
         className="flex h-12 shrink-0 items-center justify-between bg-[var(--bg-rail)] px-2.5 text-[var(--ink-rail)] lg:h-full lg:w-[54px] lg:flex-col lg:px-0 lg:py-3"
       >
         <div className="flex items-center gap-1 lg:flex-col lg:gap-2">
@@ -977,16 +1014,19 @@ export default function App() {
                     label={t.metrics.effl}
                     value={analysis.metrics.effl !== null ? `${analysis.metrics.effl.toFixed(2)} mm` : '∞'}
                     onClick={() => setActiveConcept('effl')}
+                    locale={locale}
                   />
                   <MetricItem
                     label={t.metrics.bfl}
                     value={analysis.metrics.bfl !== null ? `${analysis.metrics.bfl.toFixed(2)} mm` : '—'}
                     onClick={() => setActiveConcept('bfl')}
+                    locale={locale}
                   />
                   <MetricItem
                     label={t.metrics.fnum}
                     value={analysis.metrics.fNumber !== null ? `F/${analysis.metrics.fNumber.toFixed(2)}` : '—'}
                     onClick={() => setActiveConcept('fnum')}
+                    locale={locale}
                   />
                   <MetricItem
                     label={t.metrics.rms}
@@ -997,6 +1037,7 @@ export default function App() {
                     }
                     highlight={isDiffLimited ? 'emerald' : undefined}
                     onClick={() => setActiveConcept('rms')}
+                    locale={locale}
                   />
                   {analysis.metrics.offAxisRmsSpotUm !== null && (
                     <MetricItem
@@ -1007,17 +1048,20 @@ export default function App() {
                           : `${(analysis.metrics.offAxisRmsSpotUm / 1000).toFixed(2)} mm`
                       }
                       onClick={() => setActiveConcept('field')}
+                      locale={locale}
                     />
                   )}
                   <MetricItem
                     label={t.metrics.lca}
                     value={analysis.metrics.lcaMm !== null ? `${analysis.metrics.lcaMm.toFixed(3)} mm` : '—'}
                     onClick={() => setActiveConcept('lca')}
+                    locale={locale}
                   />
                   <MetricItem
                     label={t.metrics.lsa}
                     value={analysis.metrics.lsaMm !== null ? `${analysis.metrics.lsaMm.toFixed(2)} mm` : '—'}
                     onClick={() => setActiveConcept('lsa')}
+                    locale={locale}
                   />
                 </div>
 
@@ -1050,7 +1094,7 @@ export default function App() {
                 selectedSurfaceIndex={selectedSurfaceIndex}
                 onSelectSurface={setSelectedSurfaceIndex}
                 onUserZoomFocus={() => applyWalkthroughAction('zoom_focus', prescription, analysis.metrics)}
-                imagePlaneLabel="IMG"
+                imagePlaneLabel={locale === 'zh' ? '像面' : 'IMG'}
                 theme={theme}
                 locale={locale}
               />
@@ -1158,6 +1202,7 @@ export default function App() {
                     label={locale === 'zh' ? '焦距' : 'Focal Length'}
                     value={exploreAnalysis.metrics.effl !== null ? `${exploreAnalysis.metrics.effl.toFixed(1)} mm` : '∞'}
                     onClick={() => setActiveConcept('effl')}
+                    locale={locale}
                   />
                   <MetricItem
                     label={locale === 'zh' ? '聚焦清晰度' : 'Clarity'}
@@ -1176,6 +1221,7 @@ export default function App() {
                     }
                     highlight={exploreAnalysis.metrics.rmsSpotUm < 40 ? 'emerald' : undefined}
                     onClick={() => setActiveConcept('rms')}
+                    locale={locale}
                   />
                   <MetricItem
                     label={locale === 'zh' ? '彩虹色边' : 'Rainbow Edge'}
@@ -1194,11 +1240,13 @@ export default function App() {
                         : undefined
                     }
                     onClick={() => setActiveConcept('lca')}
+                    locale={locale}
                   />
                   <MetricItem
                     label={locale === 'zh' ? '光束宽度' : 'Beam Width'}
                     value={`${explorePrescription.source.entrancePupilDiameter.toFixed(0)} mm`}
                     onClick={() => setActiveConcept('epd')}
+                    locale={locale}
                   />
                 </div>
 
@@ -1261,7 +1309,7 @@ export default function App() {
             <Suspense
               fallback={
                 <aside className="flex h-full w-full items-center justify-center border-l border-[var(--border-strong)] bg-[var(--bg-panel)] text-xs text-[var(--text-muted)] lg:w-[412px] lg:shrink-0">
-                  Loading Explorer...
+                  {locale === 'zh' ? '正在加载探索模式...' : 'Loading Explorer...'}
                 </aside>
               }
             >
@@ -1288,7 +1336,7 @@ export default function App() {
           <Suspense
             fallback={
               <div className="flex flex-1 items-center justify-center bg-[var(--bg-bench)] text-xs text-[var(--text-muted)]">
-                Loading Optical Labs...
+                {locale === 'zh' ? '正在加载闯关实验...' : 'Loading Optical Labs...'}
               </div>
             }
           >
@@ -1305,7 +1353,7 @@ export default function App() {
           <Suspense
             fallback={
               <div className="flex flex-1 items-center justify-center bg-[var(--bg-bench)] text-xs text-[var(--text-muted)]">
-                Loading Community Gallery...
+                {locale === 'zh' ? '正在加载方案库...' : 'Loading Community Gallery...'}
               </div>
             }
           >
@@ -1360,16 +1408,16 @@ export default function App() {
               setPrescription(clonePrescription(d.prescription))
               setSelectedSurfaceIndex(0)
               navigateTab('workbench')
-              showToast(`Loaded "${d.title}"`)
+              showToast(locale === 'zh' ? `已加载方案「${d.title}」` : `Loaded "${d.title}"`)
             }}
             onTogglePublic={async (d) => {
               const res = await toggleDesignPublic(user, d.id, !d.is_public)
-              if (res.error) showToast(res.error)
+              if (res.error) showToast(localizeBackendError(res.error, locale))
               else await refreshCloudCollections(user)
             }}
             onDeleteDesign={async (d) => {
               const res = await deleteOpticalDesign(user, d.id)
-              if (res.error) showToast(res.error)
+              if (res.error) showToast(localizeBackendError(res.error, locale))
               else await refreshCloudCollections(user)
             }}
             onCaptureSnapshot={handleCaptureSnapshot}
@@ -1415,7 +1463,11 @@ export default function App() {
               setPrescription(clonePrescription(imported))
               setSelectedSurfaceIndex(0)
               navigateTab('workbench')
-              showToast(`Imported "${imported.title}"`)
+              showToast(
+                locale === 'zh'
+                  ? `已导入「${imported.titleZh || imported.title}」`
+                  : `Imported "${imported.title}"`
+              )
             }}
             locale={locale}
           />
@@ -1476,19 +1528,21 @@ function MetricItem({
   label,
   value,
   highlight,
-  onClick
+  onClick,
+  locale
 }: {
   label: string
   value: string
   highlight?: 'emerald'
   onClick?: () => void
+  locale: Locale
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className="group flex items-baseline gap-1.5 text-left"
-      title={`Click to learn about ${label}`}
+      title={locale === 'zh' ? `点击查看「${label}」原理` : `Click to learn about ${label}`}
     >
       <span className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 transition-colors group-hover:text-[var(--accent-vermilion)]">
         {label}

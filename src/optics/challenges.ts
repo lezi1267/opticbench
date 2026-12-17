@@ -61,7 +61,9 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
     starter: {
       id: 'lab-1-starter',
       title: 'Lab 1: Detuned N-BK7 Singlet',
+      titleZh: '实验 1：失焦 N-BK7 单透镜',
       description: 'Detuned singlet waiting for focal calibration.',
+      descriptionZh: '等待焦距校准的初始失焦单透镜。',
       category: 'singlet',
       source: {
         entrancePupilDiameter: 20,
@@ -152,7 +154,9 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
     starter: {
       id: 'lab-2-starter',
       title: 'Lab 2: Symmetric Singlet (High Spherical)',
+      titleZh: '实验 2：对称单透镜（高球差）',
       description: 'Symmetric singlet with strong spherical aberration.',
+      descriptionZh: '带有明显球差的对称结构单透镜。',
       category: 'singlet',
       source: {
         entrancePupilDiameter: 25,
@@ -244,7 +248,9 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
     starter: {
       id: 'lab-3-starter',
       title: 'Lab 3: Uncorrected Doublet',
+      titleZh: '实验 3：未消色差双合透镜',
       description: 'Doublet made with two identical crowns — heavy chromatic split.',
+      descriptionZh: '由两片普通冕牌玻璃组成的初始双合透镜，色差明显。',
       category: 'doublet',
       source: {
         entrancePupilDiameter: 25,
@@ -345,7 +351,9 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
     starter: {
       id: 'lab-4-starter',
       title: 'Lab 4: Spherical F/1.5 Singlet',
+      titleZh: '实验 4：球面 F/1.5 大光圈单透镜',
       description: 'Fast spherical lens suffering massive spherical aberration.',
+      descriptionZh: '存在严重球差的 F/1.5 球面大口径单透镜。',
       category: 'singlet',
       source: {
         entrancePupilDiameter: 40,
@@ -437,7 +445,9 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
     starter: {
       id: 'lab-5-starter',
       title: 'Lab 5: Spherical Telescope Mirror',
+      titleZh: '实验 5：球面望远镜主镜',
       description: 'Spherical mirror showing noticeable marginal ray focus error.',
+      descriptionZh: '边缘光线明显跑焦的球面反射主镜。',
       category: 'mirror',
       source: {
         entrancePupilDiameter: 48,
@@ -520,7 +530,9 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
     starter: {
       id: 'lab-6-starter',
       title: 'Lab 6: Standard Achromat Baseline',
+      titleZh: '实验 6：标准消色差基准物镜',
       description: 'Upgrade a classic doublet into a fluorite apochromat.',
+      descriptionZh: '将经典消色差双合透镜升级为萤石复消色差物镜。',
       category: 'doublet',
       source: {
         entrancePupilDiameter: 25,

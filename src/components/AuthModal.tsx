@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MailCheck, ShieldCheck, X } from 'lucide-react'
-import { COPY, Locale } from '../i18n'
+import { COPY, Locale, localizeBackendError } from '../i18n'
 import {
   AuthUser,
   confirmEmailSignUp,
@@ -49,7 +49,7 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
       if (mode === 'confirm') {
         const res = await confirmEmailSignUp(email.trim(), code.trim(), password)
         if (res.error) {
-          setError(res.error)
+          setError(localizeBackendError(res.error, locale))
         } else if (res.user) {
           onAuthenticated(res.user)
           onClose()
@@ -73,7 +73,7 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
       }
 
       if (res.error) {
-        setError(res.error)
+        setError(localizeBackendError(res.error, locale))
       } else if (res.user) {
         onAuthenticated(res.user)
         onClose()
@@ -88,7 +88,7 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
     setNotice(null)
     const res = await resendEmailSignUpCode(email.trim())
     if (res.error) {
-      setError(res.error)
+      setError(localizeBackendError(res.error, locale))
     } else {
       setNotice(
         locale === 'zh'

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Crosshair, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
-import { COPY, Locale } from '../i18n'
+import { COPY, Locale, localizeMaterialName, localizeWavelengthLabel } from '../i18n'
 import { getGlassEntry, isGlassMedium } from '../optics/glasses'
 import { auditLensGeometry, surfaceSag } from '../optics/raytracer'
 import { OpticalPrescription, SystemAnalysis, WAVELENGTHS, WAVELENGTH_ORDER, getFieldColor } from '../optics/types'
@@ -359,7 +359,10 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
           ctx.fillStyle = isDark ? '#B4AFA3' : '#2C3540'
           ctx.font = '600 10px "JetBrains Mono", monospace'
           ctx.textAlign = 'center'
-          const label = s.material === 'CUSTOM' ? `n=${(s.customNd ?? 1.52).toFixed(2)}` : glass.name
+          const label =
+            s.material === 'CUSTOM'
+              ? `n=${(s.customNd ?? 1.52).toFixed(2)}`
+              : localizeMaterialName(s.material, locale)
           ctx.fillText(label, labelX, labelY)
           ctx.restore()
         }
@@ -433,7 +436,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         ctx.fillStyle = isDark ? '#B4AFA3' : '#15293E'
         ctx.font = '600 9px "JetBrains Mono", monospace'
         ctx.textAlign = 'center'
-        ctx.fillText('STOP', bot.sx, bot.sy + 24)
+        ctx.fillText(locale === 'zh' ? '光阑' : 'STOP', bot.sx, bot.sy + 24)
         ctx.restore()
       }
     })
@@ -629,6 +632,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     size,
     camera,
     theme,
+    locale,
     prescription,
     analysis,
     ghostAnalysis,
@@ -776,7 +780,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
                         backgroundColor: theme === 'dark' ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor
                       }}
                     />
-                    <span>{WAVELENGTHS[w].label}</span>
+                    <span>{localizeWavelengthLabel(w, locale)}</span>
                   </span>
                 ))}
           </div>
@@ -810,7 +814,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
             setUserManipulated(true)
           }}
           className="border-r border-[var(--border-subtle)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          title="Zoom in"
+          title={locale === 'zh' ? '放大视图' : 'Zoom in'}
         >
           <ZoomIn className="h-3.5 w-3.5" />
         </button>
@@ -821,7 +825,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
             setUserManipulated(true)
           }}
           className="border-r border-[var(--border-subtle)] px-2 py-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          title="Zoom out"
+          title={locale === 'zh' ? '缩小视图' : 'Zoom out'}
         >
           <ZoomOut className="h-3.5 w-3.5" />
         </button>

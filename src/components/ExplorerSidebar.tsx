@@ -10,7 +10,7 @@ import {
   Sun,
   Telescope
 } from 'lucide-react'
-import { Locale } from '../i18n'
+import { Locale, localizeMaterialName } from '../i18n'
 import { isGlassMedium } from '../optics/glasses'
 import { ConceptId } from '../optics/glossary'
 import {
@@ -53,7 +53,7 @@ const FRIENDLY_MATERIALS = [
   { id: 'N-BK7', label: 'Regular Glass', labelZh: '普通光学玻璃', note: 'N-BK7' },
   { id: 'N-SF6', label: 'Rainbow Crystal', labelZh: '彩虹重水晶', note: 'N-SF6' },
   { id: 'PMMA', label: 'Eyeglass Plastic', labelZh: '树脂镜片', note: 'PMMA' },
-  { id: 'CaF2', label: 'Ultra-Clear Fluorite', labelZh: '无色边萤石', note: 'CaF2' },
+  { id: 'CAF2', label: 'Ultra-Clear Fluorite', labelZh: '无色边萤石', note: 'CaF2' },
   { id: 'MIRROR', label: 'Reflective Mirror', labelZh: '反光镜面', note: 'MIRROR' }
 ]
 
@@ -578,7 +578,7 @@ export function ExplorerSidebar({
                     {isZh ? '换一种镜片材料' : 'Swap Glass Material'}
                   </button>
                   <span className="font-mono-num text-[10px] text-[var(--text-muted)]">
-                    {prescription.surfaces[firstOpticalIdx].material}
+                    {localizeMaterialName(prescription.surfaces[firstOpticalIdx].material, locale)}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1">

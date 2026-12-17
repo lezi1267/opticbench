@@ -203,6 +203,7 @@ export function createProjectStarterSinglet(): OpticalPrescription {
     title: 'Step 2 · Starter N-BK7 Singlet',
     titleZh: '第 2 步 · N-BK7 初始单透镜',
     description: 'Biconvex N-BK7 singlet placed on blank rail to observe chromatic and spherical aberration.',
+    descriptionZh: '放置在空白导轨上的 N-BK7 双凸单透镜，用于观察初始色差与球差。',
     category: 'singlet',
     source: {
       entrancePupilDiameter: 24,
@@ -244,6 +245,7 @@ export function createProjectStarterDoublet(): OpticalPrescription {
     title: 'My 100mm Achromatic Objective',
     titleZh: '我的 100 mm 消色差望远物镜',
     description: 'Built step-by-step from blank bench using N-BK7 Crown + N-SF5 Flint.',
+    descriptionZh: '从空白光学台一步步搭建的 N-BK7 冕牌 + N-SF5 火石消色差望远物镜。',
     category: 'doublet',
     source: {
       entrancePupilDiameter: 25,

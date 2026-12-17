@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Info, Plus, Sparkles, Trash2, X } from 'lucide-react'
-import { COPY, Locale } from '../i18n'
+import { COPY, Locale, localizeMaterialName, localizeSurfaceLabel } from '../i18n'
 import { GLASS_CATALOG } from '../optics/glasses'
 import { ConceptId } from '../optics/glossary'
 import { WalkthroughActionType } from '../optics/walkthrough'
@@ -291,7 +291,7 @@ export function LensDataEditor({
                 onClick={() => onOpenConcept('epd')}
                 className="text-[var(--text-secondary)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
               >
-                {locale === 'zh' ? '入瞳 EPD (mm)' : 'EPD (mm)'}
+                {locale === 'zh' ? '入瞳直径 (mm)' : 'EPD (mm)'}
               </button>
               <span className="font-mono-num font-semibold text-[var(--text-primary)]">
                 {prescription.source.entrancePupilDiameter.toFixed(0)}
@@ -345,7 +345,7 @@ export function LensDataEditor({
               onClick={() => onOpenConcept('field')}
               className="font-medium text-[var(--text-secondary)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
             >
-              {locale === 'zh' ? '视场角 Field (°)' : 'Field Angles (°)'}
+              {locale === 'zh' ? '视场角 (°)' : 'Field Angles (°)'}
             </button>
             <div className="flex items-center gap-1 text-[10px]">
               {[
@@ -380,7 +380,7 @@ export function LensDataEditor({
                     type="button"
                     onClick={() => removeFieldAngle(i)}
                     className="text-[var(--text-muted)] hover:text-[var(--accent-crimson)]"
-                    aria-label={`Remove ${deg} degree field`}
+                    aria-label={locale === 'zh' ? `移除 ${deg}° 视场` : `Remove ${deg} degree field`}
                   >
                     <X className="h-2.5 w-2.5" />
                   </button>
@@ -402,7 +402,7 @@ export function LensDataEditor({
                     addCustomField()
                   }
                 }}
-                aria-label="Custom field angle degrees"
+                aria-label={locale === 'zh' ? '自定义视场角度数' : 'Custom field angle degrees'}
                 className="font-mono-num w-14 border border-[var(--border-strong)] bg-[var(--bg-panel)] px-1.5 py-0.5 text-right text-[11px] text-[var(--text-primary)]"
               />
               <button
@@ -501,7 +501,12 @@ export function LensDataEditor({
                   k
                 </button>
               </th>
-              <th className="w-6 px-1 py-1.5 text-center">V</th>
+              <th
+                className="w-8 px-1 py-1.5 text-center"
+                title={locale === 'zh' ? '优化变量（R 半径 / d 厚度 / k 非球面）' : 'Optimization variables (R / d / k)'}
+              >
+                {locale === 'zh' ? '变量' : 'V'}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-subtle)] font-mono-num">
@@ -528,10 +533,13 @@ export function LensDataEditor({
                     </span>
                   </td>
                   <td className="max-w-[92px] truncate px-1.5 py-2 font-sans text-[11px] text-[var(--text-primary)]">
-                    <span>{s.label}</span>
+                    <span>{localizeSurfaceLabel(s.label, locale)}</span>
                     {s.isStop && (
-                      <span className="font-mono-num ml-1 text-[9px] font-bold text-[var(--accent-vermilion)]">
-                        [S]
+                      <span
+                        className="font-mono-num ml-1 text-[9px] font-bold text-[var(--accent-vermilion)]"
+                        title={locale === 'zh' ? '孔径光阑' : 'Aperture Stop'}
+                      >
+                        {locale === 'zh' ? '[光阑]' : '[S]'}
                       </span>
                     )}
                   </td>
@@ -540,7 +548,7 @@ export function LensDataEditor({
                   </td>
                   <td className="px-1.5 py-2 text-right">{s.thickness.toFixed(2)}</td>
                   <td className="max-w-[74px] truncate px-1.5 py-2 text-[10px]">
-                    {s.material === 'CUSTOM' ? `n${(s.customNd ?? 1.52).toFixed(2)}` : s.material}
+                    {localizeMaterialName(s.material, locale, s.customNd)}
                   </td>
                   <td className="px-1.5 py-2 text-right">{Math.abs(s.conic) < 1e-4 ? '0' : s.conic.toFixed(2)}</td>
                   <td className="px-1 py-2 text-center text-[10px] font-semibold text-[var(--accent-primary)]">
@@ -558,15 +566,15 @@ export function LensDataEditor({
         <div className="shrink-0 bg-[var(--bg-bench)] px-3.5 py-3">
           <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="font-mono-num bg-[var(--accent-vermilion)] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                S{safeIdx + 1}
+              <span className="font-mono-num shrink-0 bg-[var(--accent-vermilion)] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {locale === 'zh' ? `面 ${safeIdx + 1}` : `S${safeIdx + 1}`}
               </span>
               <input
                 type="text"
-                value={activeSurf.label}
+                value={localizeSurfaceLabel(activeSurf.label, locale)}
                 onChange={(e) => updateSurface(safeIdx, { label: e.target.value })}
                 className="min-w-0 flex-1 bg-transparent text-xs font-semibold text-[var(--text-primary)] focus:outline-none"
-                aria-label="Selected surface label"
+                aria-label={locale === 'zh' ? '当前选中表面名称' : 'Selected surface label'}
               />
             </div>
 
@@ -709,36 +717,36 @@ export function LensDataEditor({
                 onChange={(e) => updateSurface(safeIdx, { material: e.target.value })}
                 className="font-mono-num w-full border border-[var(--border-strong)] bg-[var(--bg-panel)] px-1.5 py-1 text-[11px] text-[var(--text-primary)]"
               >
-                <optgroup label="Basic">
-                  <option value="AIR">Air (n=1.000)</option>
-                  <option value="MIRROR">Mirror (Reflective)</option>
-                  <option value="CUSTOM">Custom (n_d / V_d)</option>
+                <optgroup label={locale === 'zh' ? '基础介质' : 'Basic'}>
+                  <option value="AIR">{locale === 'zh' ? '空气 (n=1.000)' : 'Air (n=1.000)'}</option>
+                  <option value="MIRROR">{locale === 'zh' ? '反射镜（全反射）' : 'Mirror (Reflective)'}</option>
+                  <option value="CUSTOM">{locale === 'zh' ? '自定义玻璃 (n_d / V_d)' : 'Custom (n_d / V_d)'}</option>
                 </optgroup>
-                <optgroup label="ED / Fluorite">
+                <optgroup label={locale === 'zh' ? '超低色散 / 萤石玻璃' : 'ED / Fluorite'}>
                   {GLASS_CATALOG.filter((g) => g.category === 'ed').map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} ({g.nd.toFixed(2)} / V{g.vd.toFixed(0)})
+                      {localizeMaterialName(g.id, locale)} ({g.nd.toFixed(2)} / V{g.vd.toFixed(0)})
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Crown Glasses">
+                <optgroup label={locale === 'zh' ? '冕牌玻璃' : 'Crown Glasses'}>
                   {GLASS_CATALOG.filter((g) => g.category === 'crown').map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} ({g.nd.toFixed(2)} / V{g.vd.toFixed(0)})
+                      {localizeMaterialName(g.id, locale)} ({g.nd.toFixed(2)} / V{g.vd.toFixed(0)})
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Flint Glasses">
+                <optgroup label={locale === 'zh' ? '火石玻璃' : 'Flint Glasses'}>
                   {GLASS_CATALOG.filter((g) => g.category === 'flint').map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} ({g.nd.toFixed(2)} / V{g.vd.toFixed(0)})
+                      {localizeMaterialName(g.id, locale)} ({g.nd.toFixed(2)} / V{g.vd.toFixed(0)})
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Optical Polymers">
+                <optgroup label={locale === 'zh' ? '光学树脂' : 'Optical Polymers'}>
                   {GLASS_CATALOG.filter((g) => g.category === 'polymer').map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.name} ({g.nd.toFixed(2)} / V{g.vd.toFixed(0)})
+                      {localizeMaterialName(g.id, locale)} ({g.nd.toFixed(2)} / V{g.vd.toFixed(0)})
                     </option>
                   ))}
                 </optgroup>

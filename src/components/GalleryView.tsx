@@ -67,7 +67,9 @@ export function GalleryView({
 
           {loading ? (
             <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-muted)]">
-              Loading public optical designs from AWS Amplify Cloud...
+              {locale === 'zh'
+                ? '正在从 AWS Amplify 云端加载社区公开方案...'
+                : 'Loading public optical designs from AWS Amplify Cloud...'}
             </div>
           ) : publicDesigns.length === 0 ? (
             <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-secondary)]">
@@ -83,18 +85,27 @@ export function GalleryView({
                   <div>
                     <MiniRayPreview prescription={d.prescription} theme={theme} />
                     <h3 className="font-serif-plate mt-3 text-base font-semibold text-[var(--text-primary)]">
-                      {d.title}
+                      {locale === 'zh' && d.prescription.titleZh && d.title === d.prescription.title
+                        ? d.prescription.titleZh
+                        : d.title}
                     </h3>
                     <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                      {d.author_name} · {d.prescription.surfaces.length} surfaces
+                      {locale === 'zh' && d.author_name === 'Local Builder' ? '本地创作者' : d.author_name} ·{' '}
+                      {d.prescription.surfaces.length} {locale === 'zh' ? '个表面' : 'surfaces'}
                     </div>
                     {d.description && (
                       <p className="mt-1.5 line-clamp-2 text-xs text-[var(--text-secondary)]">{d.description}</p>
                     )}
 
                     <div className="font-mono-num mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
-                      <span>EFFL {d.metrics.effl != null ? `${d.metrics.effl.toFixed(1)}mm` : '—'}</span>
-                      <span>RMS {d.metrics.rmsSpotUm != null ? `${d.metrics.rmsSpotUm.toFixed(1)}µm` : '—'}</span>
+                      <span>
+                        {locale === 'zh' ? '焦距 ' : 'EFFL '}
+                        {d.metrics.effl != null ? `${d.metrics.effl.toFixed(1)}mm` : '—'}
+                      </span>
+                      <span>
+                        {locale === 'zh' ? '光斑 ' : 'RMS '}
+                        {d.metrics.rmsSpotUm != null ? `${d.metrics.rmsSpotUm.toFixed(1)}µm` : '—'}
+                      </span>
                       <span>
                         {d.fork_count} {t.gallery.forks}
                       </span>
@@ -169,9 +180,15 @@ export function GalleryView({
                       {locale === 'zh' && p.descriptionZh ? p.descriptionZh : p.description}
                     </p>
                     <div className="font-mono-num mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
-                      <span>EFFL {m.effl != null ? `${m.effl.toFixed(1)}mm` : '—'}</span>
+                      <span>
+                        {locale === 'zh' ? '焦距 ' : 'EFFL '}
+                        {m.effl != null ? `${m.effl.toFixed(1)}mm` : '—'}
+                      </span>
                       <span>{m.fNumber != null ? `F/${m.fNumber.toFixed(1)}` : '—'}</span>
-                      <span>RMS {m.rmsSpotUm.toFixed(1)}µm</span>
+                      <span>
+                        {locale === 'zh' ? '光斑 ' : 'RMS '}
+                        {m.rmsSpotUm.toFixed(1)}µm
+                      </span>
                     </div>
                   </div>
 
@@ -222,9 +239,15 @@ export function GalleryView({
                       {locale === 'zh' && p.descriptionZh ? p.descriptionZh : p.description}
                     </p>
                     <div className="font-mono-num mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
-                      <span>EFFL {m.effl != null ? `${m.effl.toFixed(1)}mm` : '—'}</span>
+                      <span>
+                        {locale === 'zh' ? '焦距 ' : 'EFFL '}
+                        {m.effl != null ? `${m.effl.toFixed(1)}mm` : '—'}
+                      </span>
                       <span>{m.fNumber != null ? `F/${m.fNumber.toFixed(1)}` : '—'}</span>
-                      <span>RMS {m.rmsSpotUm < 1000 ? `${m.rmsSpotUm.toFixed(0)}µm` : `${(m.rmsSpotUm / 1000).toFixed(2)}mm`}</span>
+                      <span>
+                        {locale === 'zh' ? '光斑 ' : 'RMS '}
+                        {m.rmsSpotUm < 1000 ? `${m.rmsSpotUm.toFixed(0)}µm` : `${(m.rmsSpotUm / 1000).toFixed(2)}mm`}
+                      </span>
                     </div>
                   </div>
 

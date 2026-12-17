@@ -176,13 +176,13 @@ export const COPY = {
     darkBench: '暗室台面',
     lightPaper: '亮色课堂',
     metrics: {
-      effl: '有效焦距 EFFL',
-      bfl: '后截距 BFL',
-      fnum: 'F 数',
+      effl: '有效焦距',
+      bfl: '后截距',
+      fnum: '光圈 F 数',
       rms: 'RMS 光斑',
       airy: '艾里斑半径',
-      lca: '轴向色差 LCA',
-      lsa: '轴向球差 LSA',
+      lca: '轴向色差',
+      lsa: '轴向球差',
       throughput: '光线通过率',
       diffractionLimited: '衍射极限内'
     },
@@ -198,11 +198,11 @@ export const COPY = {
     },
     editor: {
       sourceTitle: '光源与孔径设置',
-      epd: '入瞳直径 EPD (mm)',
+      epd: '入瞳直径 (mm)',
       rayCount: '光扇光线数',
       fieldMode: '视场角模式',
       wavelengths: '夫琅和费谱线',
-      surfacesTitle: '镜头数据编辑器 (LDE)',
+      surfacesTitle: '镜头数据编辑器',
       addSurface: '空白面',
       addLens: '单透镜',
       addDoublet: '双合镜',
@@ -242,11 +242,11 @@ export const COPY = {
     gallery: {
       heading: '社区共享与经典光学方案库',
       subtitle:
-        '浏览发布到 AWS Amplify 云端（AppSync + DynamoDB）的公开光学处方，或一键检视经典教材镜头，支持打开查看与 Fork 派生改造。',
+        '浏览发布到 AWS Amplify 云端（AppSync + DynamoDB）的公开光学处方，或一键检视经典教材镜头，支持打开查看与派生改造。',
       openBench: '打开检视',
-      forkRemix: 'Fork 改造',
+      forkRemix: '派生改造',
       publishMine: '发布当前光路',
-      forks: '次 Fork',
+      forks: '次派生',
       cloudLive: '已直连 AWS Amplify 云端（Cognito + AppSync/DynamoDB）',
       localNote: '当前展示内置经典库与本地保存方案（部署 Amplify 后端后自动全球同步）',
       emptyPublic: '社区暂未发布公开方案，登录并发布第一个光学设计吧！'
@@ -300,3 +300,127 @@ export const COPY = {
     }
   }
 } as const
+
+const SURFACE_LABEL_ZH: Record<string, string> = {
+  'Aperture Stop': '孔径光阑',
+  'Crown Front': '冕牌前表面',
+  'Cemented Interface': '胶合面',
+  'Cemented Face': '胶合面',
+  'Flint Rear': '火石后表面',
+  'Front Surface': '前表面',
+  'Rear Surface': '后表面',
+  'Front Crown +': '前冕牌正镜',
+  'Front Air Gap': '前空气间隔',
+  'Center Flint −': '中火石负镜',
+  'Center Flint -': '中火石负镜',
+  'Rear Crown +': '后冕牌正镜',
+  'Rear Vertex': '后镜顶点',
+  'Aspheric Front': '非球面前表面',
+  'Front Surface (Asphere)': '非球面前表面',
+  'Meniscus Rear': '弯月后表面',
+  'Parabolic Primary': '抛物面主镜',
+  'Primary Mirror': '望远镜主镜',
+  'ED / Crown Front': 'ED / 冕牌前表面',
+  'Flint Interface': '火石胶合面',
+  'Magnifier Front': '放大镜前表面',
+  'Magnifier Rear': '放大镜后表面',
+  'Eyeglass Front': '眼镜前表面',
+  'Eyeglass Rear': '眼镜后表面',
+  'Eye Lens Front': '晶状体前表面',
+  'Eye Lens Rear': '晶状体后表面',
+  'Crystal Front': '水晶前表面',
+  'Crystal Rear': '水晶后表面',
+  'Lens Front': '透镜前表面',
+  'Lens Rear': '透镜后表面',
+  'Convex Front': '凸透镜前表面',
+  'Convex Rear': '凸透镜后表面',
+  'Concave Front': '凹透镜前表面',
+  'Concave Rear': '凹透镜后表面',
+  'Concave Mirror': '凹面反射镜'
+}
+
+export function localizeSurfaceLabel(label: string, locale: Locale): string {
+  if (locale !== 'zh') return label
+  const direct = SURFACE_LABEL_ZH[label]
+  if (direct) return direct
+  const surfaceMatch = label.match(/^Surface\s+(\d+)$/i)
+  if (surfaceMatch) return `表面 ${surfaceMatch[1]}`
+  return label
+}
+
+export function localizeMaterialName(material: string, locale: Locale, customNd?: number): string {
+  if (material === 'CUSTOM') {
+    const nd = (customNd ?? 1.52).toFixed(2)
+    return locale === 'zh' ? `自定义 n=${nd}` : `n=${nd}`
+  }
+  if (locale === 'zh') {
+    switch (material) {
+      case 'AIR':
+        return '空气'
+      case 'MIRROR':
+        return '反射镜'
+      case 'FUSED_SILICA':
+        return '熔融石英'
+      case 'POLYCARB':
+        return '聚碳酸酯'
+      case 'CAF2':
+        return 'CaF2'
+      default:
+        return material
+    }
+  }
+  switch (material) {
+    case 'AIR':
+      return 'Air'
+    case 'MIRROR':
+      return 'Mirror'
+    case 'FUSED_SILICA':
+      return 'Fused Silica'
+    case 'POLYCARB':
+      return 'Polycarb'
+    case 'CAF2':
+      return 'CaF2'
+    default:
+      return material
+  }
+}
+
+export function localizeWavelengthLabel(wl: 'F' | 'd' | 'C', locale: Locale): string {
+  if (locale === 'zh') {
+    if (wl === 'F') return '蓝 F (486.1 nm)'
+    if (wl === 'd') return '黄 d (587.6 nm)'
+    return '红 C (656.3 nm)'
+  }
+  if (wl === 'F') return 'F (486.1 nm)'
+  if (wl === 'd') return 'd (587.6 nm)'
+  return 'C (656.3 nm)'
+}
+
+export function localizeBackendError(err: string, locale: Locale): string {
+  if (locale !== 'zh') return err
+  const exactMap: Record<string, string> = {
+    'Unexpected Amplify error.': 'AWS Amplify 服务发生未知错误，请稍后重试。',
+    'Invalid email or password.': '邮箱或密码错误，请重新输入。',
+    'No account found with this email. Try signing up instead.': '未找到该邮箱对应的账号，请先注册。',
+    'An account with this email already exists. Try signing in instead.': '该邮箱已注册账号，请直接登录。',
+    'Password must be at least 8 characters and include uppercase, lowercase, number, and symbol.':
+      '密码须至少 8 位，并同时包含大写字母、小写字母、数字和符号。',
+    'Incorrect verification code. Please check your email and try again.': '验证码不正确，请核对邮件后重试。',
+    'Verification code expired. Click resend to request a new code.': '验证码已过期，请点击重新发送获取新验证码。',
+    'Too many attempts. Please wait a moment and retry.': '尝试次数过多，请稍候片刻再试。',
+    'Please enter the 6-digit verification code sent to your email.': '请输入发送到您邮箱的 6 位验证码。',
+    'Unexpected backend error.': '后端服务发生未知错误，请稍后重试。',
+    'Cloud backend is not configured in this local preview.': '当前本地预览尚未配置云端后端，数据将保存在浏览器本地。',
+    'Email verified! Please sign in with your password.': '邮箱验证成功！请使用密码登录。',
+    'Password reset required before signing in.': '登录前需要先重置密码。',
+    'A new password is required by Cognito policy.': '安全策略要求您先设置新密码。',
+    'Failed to save design to Amplify Data.': '保存方案至云端失败，请稍后重试。',
+    'Design not found.': '未找到对应的光学方案。',
+    'Failed to publish to Community Gallery.': '发布到社区方案库失败，请稍后重试。'
+  }
+  if (exactMap[err]) return exactMap[err]
+  if (err.startsWith('Additional authentication step required')) {
+    return '需要额外的身份验证步骤才能完成登录。'
+  }
+  return err
+}

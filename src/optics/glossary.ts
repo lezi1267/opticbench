@@ -38,7 +38,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
   effl: {
     id: 'effl',
     term: 'EFFL (Effective Focal Length)',
-    termZh: 'EFFL（有效焦距）',
+    termZh: '有效焦距（EFFL）',
     short: 'How strongly the lens bends parallel light to a focus.',
     shortZh: '衡量镜头把平行光汇聚到一点的“聚光能力”。',
     analogy:
@@ -56,7 +56,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
   bfl: {
     id: 'bfl',
     term: 'BFL (Back Focal Length)',
-    termZh: 'BFL（后截距）',
+    termZh: '后截距（BFL）',
     short: 'Physical air clearance from the last glass surface to the focus.',
     shortZh: '从最后一片玻璃顶点到焦点的实际空间距离。',
     analogy:
@@ -68,12 +68,12 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
     explanationZh:
       '不同于从抽象主平面起算的 EFFL，BFL 是实打实的物理间隙——告诉我们相机传感器或眼睛视网膜应该放在镜片后方多少毫米处。',
     tryIt: 'Click "Auto-Focus" to snap the screen right onto the sharpest focus point.',
-    tryItZh: '点击「自动对焦」，屏幕（IMG）会自动对齐最佳焦点。'
+    tryItZh: '点击「自动对焦」，像面 / 屏幕会自动对齐最佳焦点。'
   },
   fnum: {
     id: 'fnum',
     term: 'F/# (F-Number)',
-    termZh: 'F/#（光圈 F 数）',
+    termZh: '光圈 F 数（F/#）',
     short: 'Ratio of focal length to aperture diameter — controls brightness & aberration difficulty.',
     shortZh: '焦距与入瞳直径之比，决定镜头进光量与设计难度。',
     analogy:
@@ -91,7 +91,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
   rms: {
     id: 'rms',
     term: 'RMS Spot Radius (µm)',
-    termZh: 'RMS 弥散斑半径（µm）',
+    termZh: '弥散斑半径（RMS，µm）',
     short: 'Average blur radius of all traced rays hitting the sensor — smaller means sharper.',
     shortZh: '所有光线打在传感器上的平均光斑半径，越小成像越锐利。',
     analogy:
@@ -126,7 +126,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
   lca: {
     id: 'lca',
     term: 'LCA (Longitudinal Chromatic Aberration)',
-    termZh: 'LCA（轴向色差 / 彩虹色边）',
+    termZh: '轴向色差（LCA / 彩虹色边）',
     short: 'Focus distance gap between blue (F) and red (C) light.',
     shortZh: '蓝光（F 线）与红光（C 线）焦点沿光轴分开的距离。',
     analogy:
@@ -144,7 +144,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
   lsa: {
     id: 'lsa',
     term: 'LSA (Longitudinal Spherical Aberration)',
-    termZh: 'LSA（轴向球差 / 边缘跑焦）',
+    termZh: '轴向球差（LSA / 边缘跑焦）',
     short: 'Focus distance gap between edge (marginal) rays and center (paraxial) rays.',
     shortZh: '边缘光线与近轴中心光线焦点错开的距离。',
     analogy:
@@ -206,7 +206,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
     explanation:
       'Inside a glass material, thickness is the physical center thickness of the lens element. In air, it is the air gap between elements. On the final surface, it is the distance to the Image Plane (IMG).',
     explanationZh:
-      '在玻璃介质后代表镜片中心厚度；在空气（Air）后代表镜片间距；最后一个表面的厚度代表到像面（IMG）的成像距离。',
+      '在玻璃介质后代表镜片中心厚度；在空气后代表镜片间距；最后一个表面的厚度代表到像面的成像距离。',
     tryIt: 'On a mirror surface, thickness is negative because reflected light travels backward (−z)!',
     tryItZh: '注意：反射镜后的厚度为负值，因为反射光沿反方向向左折返！'
   },
@@ -243,7 +243,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
     explanationZh:
       '类似相机镜头里的光圈叶片。在库克三片式等广角镜头中，把光阑放在对称中位能极大抵消彗差、像散与畸变。',
     tryIt: 'Load the Cooke Triplet preset and click "Stop" on different surfaces to see slanted rays pivot!',
-    tryItZh: '加载「库克三片式」预设，切换不同表面的 Stop，观察斜入射光束如何绕光阑旋转！'
+    tryItZh: '加载「库克三片式」预设，切换不同表面的「光阑」，观察斜入射光束如何绕光阑旋转！'
   },
   epd: {
     id: 'epd',
@@ -335,7 +335,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
   rayFan: {
     id: 'rayFan',
     term: 'Transverse Ray Aberration Fan',
-    termZh: '横向像差曲线（Ray Fan）',
+    termZh: '横向像差曲线（光扇图）',
     short: 'Plots how far each ray misses the ideal focus across the lens aperture.',
     shortZh: '展示从镜片中心到边缘每条光线偏离理想焦点的微米误差。',
     analogy:
@@ -352,7 +352,7 @@ export const OPTICAL_CONCEPTS: Record<ConceptId, OpticalConcept> = {
   mtf: {
     id: 'mtf',
     term: 'MTF (Modulation Transfer Function)',
-    termZh: 'MTF（调制传递函数 / 锐度曲线）',
+    termZh: '调制传递函数（MTF 锐度曲线）',
     short: 'How well the lens preserves fine contrast (0%–100%) across spatial frequencies (lp/mm).',
     shortZh: '衡量镜头把不同粗细黑白条纹（线对/毫米 lp/mm）清晰还原出来的对比度保留率。',
     analogy:

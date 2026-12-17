@@ -423,7 +423,7 @@ export function BeginnerGuide({
                   disabled={clampedStepIdx === 0}
                   onClick={() => navigateToStep(Math.max(0, clampedStepIdx - 1))}
                   className="p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-35"
-                  aria-label="Previous step"
+                  aria-label={isZh ? '上一步' : 'Previous step'}
                   title={isZh ? '查看上一步（不会自动跳回）' : 'Previous step'}
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
@@ -435,7 +435,7 @@ export function BeginnerGuide({
                     navigateToStep(allDone ? Math.min(steps.length, clampedStepIdx + 1) : Math.min(steps.length - 1, clampedStepIdx + 1))
                   }
                   className="border-l border-[var(--border-subtle)] p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-35"
-                  aria-label="Next step"
+                  aria-label={isZh ? '下一步' : 'Next step'}
                   title={isZh ? '查看下一步' : 'Next step'}
                 >
                   <ChevronRight className="h-3.5 w-3.5" />

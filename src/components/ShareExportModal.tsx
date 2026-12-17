@@ -84,12 +84,22 @@ export function ShareExportModal({
       const text = await file.text()
       const parsed = JSON.parse(text) as OpticalPrescription
       if (!parsed || !Array.isArray(parsed.surfaces) || !parsed.source) {
-        throw new Error('Invalid OpticBench prescription JSON structure.')
+        throw new Error(
+          locale === 'zh'
+            ? '无效的 OpticBench 光学处方 JSON 格式。'
+            : 'Invalid OpticBench prescription JSON structure.'
+        )
       }
       onImportPrescription(parsed)
       onClose()
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Failed to parse JSON file.')
+      setImportError(
+        err instanceof Error
+          ? err.message
+          : locale === 'zh'
+            ? '解析 JSON 文件失败。'
+            : 'Failed to parse JSON file.'
+      )
     }
   }
 
@@ -104,6 +114,7 @@ export function ShareExportModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label={locale === 'zh' ? '关闭分享与导出窗口' : 'Close share & export modal'}
             className="p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />

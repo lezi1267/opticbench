@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Camera, Eye, Globe, Lock, Save, Trash2, X } from 'lucide-react'
 import { COPY, Locale } from '../i18n'
 import { AuthUser, StoredDesign, StoredSnapshot, isCloudBackendConfigured } from '../lib/backend'
@@ -40,12 +40,20 @@ export function MyDesignsDrawer({
   onSelectGhostSnapshot,
   locale
 }: MyDesignsDrawerProps) {
-  const [title, setTitle] = useState(currentPrescription.title)
+  const defaultTitle =
+    locale === 'zh' && currentPrescription.titleZh ? currentPrescription.titleZh : currentPrescription.title
+  const [title, setTitle] = useState(defaultTitle)
   const [description, setDescription] = useState('')
   const [isPublic, setIsPublic] = useState(true)
   const [saving, setSaving] = useState(false)
   const t = COPY[locale]
   const cloudConfigured = isCloudBackendConfigured()
+
+  useEffect(() => {
+    if (open) {
+      setTitle(defaultTitle)
+    }
+  }, [open, currentPrescription.id, defaultTitle])
 
   if (!open) return null
 
@@ -53,7 +61,7 @@ export function MyDesignsDrawer({
     e.preventDefault()
     setSaving(true)
     try {
-      await onSaveDesign(title.trim() || currentPrescription.title, description.trim(), isPublic)
+      await onSaveDesign(title.trim() || defaultTitle, description.trim(), isPublic)
       setDescription('')
     } finally {
       setSaving(false)
@@ -136,7 +144,13 @@ export function MyDesignsDrawer({
               </span>
               <button
                 type="button"
-                onClick={() => onCaptureSnapshot(`Snapshot ${new Date().toLocaleTimeString()}`)}
+                onClick={() =>
+                  onCaptureSnapshot(
+                    locale === 'zh'
+                      ? `快照 ${new Date().toLocaleTimeString('zh-CN')}`
+                      : `Snapshot ${new Date().toLocaleTimeString()}`
+                  )
+                }
                 className="flex items-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
               >
                 <Camera className="h-3 w-3" />
@@ -145,7 +159,9 @@ export function MyDesignsDrawer({
             </div>
             {snapshots.length === 0 ? (
               <div className="text-[11px] text-[var(--text-muted)]">
-                Capture a snapshot before editing or running Auto-Optimize to compare rays side-by-side.
+                {locale === 'zh'
+                  ? '在修改参数或运行自动优化前捕获快照，即可在画布上叠加虚线残影对比前后光路变化。'
+                  : 'Capture a snapshot before editing or running Auto-Optimize to compare rays side-by-side.'}
               </div>
             ) : (
               <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] bg-[var(--bg-bench)]">
@@ -156,7 +172,9 @@ export function MyDesignsDrawer({
                       <div className="min-w-0">
                         <div className="truncate font-medium text-[var(--text-primary)]">{snap.label}</div>
                         <div className="font-mono-num text-[10px] text-[var(--text-muted)]">
-                          RMS {snap.metrics.rmsSpotUm != null ? `${snap.metrics.rmsSpotUm.toFixed(1)} µm` : '—'} · EFFL{' '}
+                          {locale === 'zh' ? '光斑 ' : 'RMS '}
+                          {snap.metrics.rmsSpotUm != null ? `${snap.metrics.rmsSpotUm.toFixed(1)} µm` : '—'} ·{' '}
+                          {locale === 'zh' ? '焦距 ' : 'EFFL '}
                           {snap.metrics.effl != null ? `${snap.metrics.effl.toFixed(1)} mm` : '—'}
                         </div>
                       </div>
@@ -193,7 +211,9 @@ export function MyDesignsDrawer({
                       <div className="min-w-0">
                         <div className="truncate text-xs font-semibold text-[var(--text-primary)]">{d.title}</div>
                         <div className="font-mono-num mt-0.5 text-[11px] text-[var(--text-muted)]">
-                          EFFL {d.metrics.effl != null ? `${d.metrics.effl.toFixed(1)}mm` : '—'} · RMS{' '}
+                          {locale === 'zh' ? '焦距 ' : 'EFFL '}
+                          {d.metrics.effl != null ? `${d.metrics.effl.toFixed(1)}mm` : '—'} ·{' '}
+                          {locale === 'zh' ? '光斑 ' : 'RMS '}
                           {d.metrics.rmsSpotUm != null ? `${d.metrics.rmsSpotUm.toFixed(1)}µm` : '—'}
                         </div>
                       </div>

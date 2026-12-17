@@ -33,7 +33,7 @@ export function ConceptPopover({ activeConcept, onSelectConcept, locale }: Conce
           type="button"
           onClick={() => onSelectConcept(null)}
           className="p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          aria-label="Close concept note"
+          aria-label={isZh ? '关闭光学概念卡片' : 'Close concept note'}
         >
           <X className="h-4 w-4" />
         </button>

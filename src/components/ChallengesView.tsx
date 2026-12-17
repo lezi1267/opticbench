@@ -3,7 +3,7 @@ import { Award, BookOpen, CheckCircle2, ChevronRight, Circle, HelpCircle, Rotate
 import { COPY, Locale } from '../i18n'
 import { StoredChallengeProgress } from '../lib/backend'
 import { OPTICAL_CHALLENGES, OpticalChallenge, evaluateChallenge } from '../optics/challenges'
-import { ConceptId } from '../optics/glossary'
+import { ConceptId, OPTICAL_CONCEPTS } from '../optics/glossary'
 import { OpticalMetrics, OpticalPrescription } from '../optics/types'
 import { MiniRayPreview } from './MiniRayPreview'
 
@@ -52,7 +52,9 @@ export function ChallengesView({ progressMap, onLaunchChallenge, theme, locale }
                 <div>
                   <div className="mb-3 flex items-center justify-between gap-2 text-[11px]">
                     <span className="font-mono-num font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                      Plate 0{challenge.order} · {diffLabel}
+                      {locale === 'zh'
+                        ? `实验 0${challenge.order} · ${diffLabel}`
+                        : `Plate 0${challenge.order} · ${diffLabel}`}
                     </span>
 
                     {isDone ? (
@@ -82,8 +84,12 @@ export function ChallengesView({ progressMap, onLaunchChallenge, theme, locale }
                 <div className="mt-5 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
                   <div className="font-mono-num text-[11px] text-[var(--text-muted)]">
                     {prog?.best_rms_um != null
-                      ? `Best RMS ${prog.best_rms_um.toFixed(1)} µm`
-                      : `${challenge.criteria.length} criteria`}
+                      ? locale === 'zh'
+                        ? `最佳 RMS ${prog.best_rms_um.toFixed(1)} µm`
+                        : `Best RMS ${prog.best_rms_um.toFixed(1)} µm`
+                      : locale === 'zh'
+                        ? `${challenge.criteria.length} 项达标指标`
+                        : `${challenge.criteria.length} criteria`}
                   </div>
                   <button
                     type="button"
@@ -222,16 +228,23 @@ export function ActiveChallengeBar({
               <BookOpen className="h-3 w-3" />
               <span>{locale === 'zh' ? '相关基本概念：' : 'Key concepts:'}</span>
             </span>
-            {relatedConcepts.map((cid) => (
-              <button
-                key={cid}
-                type="button"
-                onClick={() => onOpenConcept(cid)}
-                className="font-mono-num border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--accent-primary)] hover:border-[var(--accent-vermilion)] hover:text-[var(--accent-vermilion)]"
-              >
-                {cid}
-              </button>
-            ))}
+            {relatedConcepts.map((cid) => {
+              const concept = OPTICAL_CONCEPTS[cid]
+              const pillLabel =
+                locale === 'zh' ? concept.termZh.split('（')[0] : concept.term.split(' (')[0]
+              return (
+                <button
+                  key={cid}
+                  type="button"
+                  onClick={() => onOpenConcept(cid)}
+                  className={`border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-primary)] hover:border-[var(--accent-vermilion)] hover:text-[var(--accent-vermilion)] ${
+                    locale === 'zh' ? '' : 'font-mono-num uppercase'
+                  }`}
+                >
+                  {pillLabel}
+                </button>
+              )
+            })}
           </div>
         </div>
       )}

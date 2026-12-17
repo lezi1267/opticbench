@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Activity, CircleDot, FlaskConical, Info, LineChart } from 'lucide-react'
-import { COPY, Locale } from '../i18n'
+import { COPY, Locale, localizeMaterialName, localizeWavelengthLabel } from '../i18n'
 import { GLASS_CATALOG } from '../optics/glasses'
 import { ConceptId } from '../optics/glossary'
 import { computeMtfAnalysis } from '../optics/raytracer'
@@ -153,7 +153,7 @@ export function AnalysisDock({
                       className="inline-block h-2 w-2 rounded-full"
                       style={{ backgroundColor: isDark ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor }}
                     />
-                    <span>{WAVELENGTHS[w].label}</span>
+                    <span>{localizeWavelengthLabel(w, locale)}</span>
                   </span>
                 ))}
               </div>
@@ -191,6 +191,7 @@ export function AnalysisDock({
             fieldIndex={activeFieldIndex}
             activeWavelengths={activeWls}
             isDark={isDark}
+            locale={locale}
           />
         )}
         {tab === 'abbe' && (
@@ -199,6 +200,7 @@ export function AnalysisDock({
             selectedSurfaceIndex={selectedSurfaceIndex}
             onAssignGlass={onAssignGlass}
             isDark={isDark}
+            locale={locale}
           />
         )}
       </div>
@@ -353,10 +355,14 @@ function SpotDiagramView({
                     ? 'border border-[var(--accent-vermilion)] bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-bench)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
-                title={locale === 'zh' ? `点击单独查看 ${WAVELENGTHS[w].label} 点列` : `Isolate ${WAVELENGTHS[w].label}`}
+                title={
+                  locale === 'zh'
+                    ? `点击单独查看 ${localizeWavelengthLabel(w, locale)} 点列`
+                    : `Isolate ${WAVELENGTHS[w].label}`
+                }
               >
                 <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
-                <span>{WAVELENGTHS[w].label}</span>
+                <span>{localizeWavelengthLabel(w, locale)}</span>
               </button>
             )
           })}
@@ -584,7 +590,7 @@ function MtfView({
           fontFamily="JetBrains Mono, monospace"
           fill={isDark ? '#827D72' : '#70757B'}
         >
-          Spatial Frequency (lp/mm)
+          {locale === 'zh' ? '空间频率 (lp/mm)' : 'Spatial Frequency (lp/mm)'}
         </text>
 
         {/* Diffraction Limit Envelope */}
@@ -644,8 +650,12 @@ function MtfView({
               <thead>
                 <tr className="text-[10px] text-[var(--text-muted)]">
                   <th className="py-0.5 font-medium">{locale === 'zh' ? '视场' : 'Field'}</th>
-                  <th className="py-0.5 font-medium">@ 30 lp/mm (T / S)</th>
-                  <th className="py-0.5 font-medium">@ 50 lp/mm (T / S)</th>
+                  <th className="py-0.5 font-medium">
+                    {locale === 'zh' ? '30 lp/mm（子午 / 弧矢）' : '@ 30 lp/mm (T / S)'}
+                  </th>
+                  <th className="py-0.5 font-medium">
+                    {locale === 'zh' ? '50 lp/mm（子午 / 弧矢）' : '@ 50 lp/mm (T / S)'}
+                  </th>
                 </tr>
               </thead>
               <tbody className="font-mono-num">
@@ -693,12 +703,14 @@ function RayFanView({
   analysis,
   fieldIndex,
   activeWavelengths,
-  isDark
+  isDark,
+  locale
 }: {
   analysis: SystemAnalysis
   fieldIndex: number
   activeWavelengths: Array<'F' | 'd' | 'C'>
   isDark: boolean
+  locale: Locale
 }) {
   const samples = analysis.rayFan.filter((r) => r.fieldIndex === fieldIndex)
   let maxAbsY = 10
@@ -788,7 +800,7 @@ function RayFanView({
           fontFamily="JetBrains Mono, monospace"
           fill={isDark ? '#827D72' : '#484F56'}
         >
-          Normalized Pupil Py (−1.0 … +1.0)
+          {locale === 'zh' ? '归一化入瞳坐标 Py (−1.0 … +1.0)' : 'Normalized Pupil Py (−1.0 … +1.0)'}
         </text>
       </svg>
     </div>
@@ -799,12 +811,14 @@ function AbbeMapView({
   prescription,
   selectedSurfaceIndex,
   onAssignGlass,
-  isDark
+  isDark,
+  locale
 }: {
   prescription: OpticalPrescription
   selectedSurfaceIndex: number
   onAssignGlass: (surfaceIndex: number, glassId: string) => void
   isDark: boolean
+  locale: Locale
 }) {
   const [hovered, setHovered] = useState<string | null>(null)
   const glasses = GLASS_CATALOG.filter((g) => g.category !== 'air' && g.category !== 'mirror')
@@ -875,10 +889,10 @@ function AbbeMapView({
         ))}
 
         <text x={xOf(82)} y={padT + 10} fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
-          CROWN / ED
+          {locale === 'zh' ? '冕牌 / 萤石 ED' : 'CROWN / ED'}
         </text>
         <text x={xOf(36)} y={padT + 10} fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
-          FLINT
+          {locale === 'zh' ? '火石玻璃' : 'FLINT'}
         </text>
 
         {glasses.map((g) => {
@@ -933,7 +947,7 @@ function AbbeMapView({
                   fontFamily="JetBrains Mono, monospace"
                   fill={isActive ? (isDark ? '#EFECE4' : '#171A1C') : isDark ? '#B4AFA3' : '#484F56'}
                 >
-                  {g.name}
+                  {localizeMaterialName(g.id, locale)}
                 </text>
               )}
             </g>
@@ -944,16 +958,21 @@ function AbbeMapView({
       <div className="hidden w-48 shrink-0 flex-col justify-center text-xs lg:flex">
         {hoveredEntry ? (
           <>
-            <div className="font-mono-num text-sm font-semibold text-[var(--text-primary)]">{hoveredEntry.name}</div>
+            <div className="font-mono-num text-sm font-semibold text-[var(--text-primary)]">
+              {localizeMaterialName(hoveredEntry.id, locale)}
+            </div>
             <div className="font-mono-num mt-1 text-[11px] font-medium text-[var(--accent-vermilion)]">
               n_d = {hoveredEntry.nd.toFixed(5)} · V_d = {hoveredEntry.vd.toFixed(2)}
             </div>
-            <p className="mt-1 text-[11px] leading-snug text-[var(--text-secondary)]">{hoveredEntry.description}</p>
+            <p className="mt-1 text-[11px] leading-snug text-[var(--text-secondary)]">
+              {locale === 'zh' ? hoveredEntry.descriptionZh : hoveredEntry.description}
+            </p>
           </>
         ) : (
           <div className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-            Hover a glass on the Schott-style Abbe diagram to inspect n_d & V_d. Click any point to assign directly to
-            Surface #{selectedSurfaceIndex + 1}.
+            {locale === 'zh'
+              ? `将鼠标悬停在肖特阿贝玻璃图上的任意节点可查看折射率 n_d 与阿贝数 V_d；点击节点即可直接分配给表面 #${selectedSurfaceIndex + 1}。`
+              : `Hover a glass on the Schott-style Abbe diagram to inspect n_d & V_d. Click any point to assign directly to Surface #${selectedSurfaceIndex + 1}.`}
           </div>
         )}
       </div>

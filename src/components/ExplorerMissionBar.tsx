@@ -339,7 +339,7 @@ export function ExplorerMissionBar({
                   disabled={clampedIdx === 0}
                   onClick={() => navigateTo(Math.max(0, clampedIdx - 1))}
                   className="p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-35"
-                  aria-label="Previous mission"
+                  aria-label={isZh ? '上一关' : 'Previous mission'}
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
@@ -350,7 +350,7 @@ export function ExplorerMissionBar({
                     navigateTo(allDone ? Math.min(missions.length, clampedIdx + 1) : Math.min(missions.length - 1, clampedIdx + 1))
                   }
                   className="border-l border-[var(--border-subtle)] p-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-35"
-                  aria-label="Next mission"
+                  aria-label={isZh ? '下一关' : 'Next mission'}
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
