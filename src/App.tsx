@@ -80,18 +80,11 @@ import {
   createProjectStarterDoublet,
   createProjectStarterSinglet,
   evaluateWalkthroughAction,
-  hasAchromaticGlassPair
+  hasAchromaticGlassPair,
+  isEngineerGuidePrescriptionId
 } from './optics/walkthrough'
 
 type ActiveTab = 'workbench' | 'explore' | 'labs' | 'gallery'
-
-const ENGINEER_GUIDE_PRESET_IDS = new Set([
-  'bk7-singlet',
-  'achromatic-doublet',
-  'walkthrough-blank',
-  'walkthrough-singlet',
-  'walkthrough-doublet'
-])
 
 const EXPLORE_GUIDE_PRESET_IDS = new Set([
   'magnifying-glass',
@@ -179,7 +172,7 @@ export default function App() {
 
   const t = COPY[locale]
   const cloudConfigured = isCloudBackendConfigured()
-  const hasEngineerGuide = !activeChallenge && ENGINEER_GUIDE_PRESET_IDS.has(prescription.id)
+  const hasEngineerGuide = !activeChallenge && isEngineerGuidePrescriptionId(prescription.id)
   const hasExploreGuide = EXPLORE_GUIDE_PRESET_IDS.has(explorePrescription.id)
 
   useEffect(() => {
@@ -791,7 +784,7 @@ export default function App() {
               <div className="flex min-w-0 flex-1 items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleNewBlankBench(false)}
+                  onClick={() => handleNewBlankBench(engineerGuideVisible)}
                   title={t.newBlank}
                   className="flex shrink-0 items-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
                 >

@@ -6,7 +6,8 @@ import {
   TOTAL_WALKTHROUGH_STEPS,
   createProjectStarterDoublet,
   createProjectStarterSinglet,
-  evaluateWalkthroughAction
+  evaluateWalkthroughAction,
+  isEngineerGuidePrescriptionId
 } from '../walkthrough'
 
 describe('Guided Project strict sequential walkthrough state machine', () => {
@@ -145,5 +146,27 @@ describe('Guided Project strict sequential walkthrough state machine', () => {
     })
     const res5 = evaluateWalkthroughAction(4, 'run_optimize', optRes.prescription)
     expect(res5.completedCount).toBe(5)
+  })
+
+  it('keeps the Engineer Guide eligible across all generated walkthrough starter IDs while staying hidden on unrelated presets', () => {
+    const starterSinglet = createProjectStarterSinglet()
+    const starterDoublet = createProjectStarterDoublet()
+    const optDoublet = optimizePrescription(starterDoublet, {
+      targetEffl: 100,
+      minimizeLca: true,
+      maxIterations: 25
+    }).prescription
+
+    expect(isEngineerGuidePrescriptionId('bk7-singlet')).toBe(true)
+    expect(isEngineerGuidePrescriptionId('achromatic-doublet')).toBe(true)
+    expect(isEngineerGuidePrescriptionId('walkthrough-blank')).toBe(true)
+    expect(isEngineerGuidePrescriptionId(starterSinglet.id)).toBe(true)
+    expect(isEngineerGuidePrescriptionId(starterDoublet.id)).toBe(true)
+    expect(isEngineerGuidePrescriptionId(optDoublet.id)).toBe(true)
+
+    expect(isEngineerGuidePrescriptionId(createBlankPrescription().id)).toBe(false)
+    expect(isEngineerGuidePrescriptionId('cooke-triplet')).toBe(false)
+    expect(isEngineerGuidePrescriptionId('parabolic-telescope')).toBe(false)
+    expect(isEngineerGuidePrescriptionId('myopia-eye')).toBe(false)
   })
 })

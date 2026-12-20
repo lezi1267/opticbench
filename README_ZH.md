@@ -25,6 +25,35 @@
 
 **OpticBench** 是一款开源、免安装、开箱即用的浏览器交互式光学实验室。它把原本需要高昂授权费且受限于 Windows 桌面的真实物理光学设计（如 Zemax 风格的光学追迹、点列图、物理 MTF 与阻尼最小二乘自动优化），带入任何现代浏览器，服务于 **K-12 科学课堂、高校光学实验与光学工程自学者**。
 
+<p align="center">
+  <img src="./docs/screenshots/workbench-zh.png" alt="OpticBench 全中文工程师工作台 — 多视场夫琅禾费双合透镜与物理 MTF 曲线" width="100%" />
+</p>
+
+## 实机界面预览
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/workbench-cooke.png" alt="库克三片式多视场光线追迹与点列图" />
+      <br /><sub><strong>库克三片式广角镜头（±12°）与点列图</strong> — 多视场分色、ISO 10110 玻璃剖面线与艾里斑</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/explore-myopia.png" alt="K-12 探索模式：近视眼与凹透镜矫正模拟器" />
+      <br /><sub><strong>K-12 探索模式：近视眼与眼镜矫正</strong> — 一键戴上凹透镜将提前交叉的光线精准推回视网膜</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/workbench-mtf.png" alt="物理衍射与多色 MTF 曲线（英文模式）" />
+      <br /><sub><strong>物理衍射极限与多色 MTF 图板</strong> — 同步对比 0° / +7° / +14° 子午（T）与弧矢（S）对比度</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/guided-labs.png" alt="6 大物理实测光学设计闯关实验" />
+      <br /><sub><strong>6 大物理实测闯关实验室</strong> — 基于精确斯涅尔光线追迹实时自动判分</sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## 核心特性
@@ -60,12 +89,12 @@
 
 ---
 
-## 自动化测试验证（`26/26` 全部通过）
+## 自动化测试验证（`27/27` 全部通过）
 
-运行 `npm test` 即可验证全部 4 个测试套件（**26 项测试全部通过**）：
+运行 `npm test` 即可验证全部 4 个测试套件（**27 项测试全部通过**）：
 - `src/optics/__tests__/raytracer.test.ts`（17 项）：厚透镜公式解析精度、抛物面镜零球差零色差、柯西阿贝数恒等式、Coddington 最佳弯曲 LM-DLS 自动发现、夫琅禾费消色差、物理衍射极限与多色 MTF 校验、6 个实验关卡全自动求解、Zemax `.zmx` 导出与 URL 编解码、全部 8 套预设及优化后库克三片式镜头的 `MNEG`/`MNCA` 正边缘厚度防碰撞审计。
 - `src/optics/__tests__/k12.test.ts`（4 项）：近视眼戴凹透镜前后视网膜焦点迁移、彩虹水晶色散等 K-12 物理模型验证。
-- `src/optics/__tests__/walkthrough.test.ts`（3 项）：8 步引导教学严格顺序状态机校验。
+- `src/optics/__tests__/walkthrough.test.ts`（4 项）：8 步引导教学严格顺序状态机与引导条资格匹配校验。
 - `src/optics/__tests__/i18n.test.ts`（2 项）：所有预设、表面标签、材料名、波长名与后端错误提示的中文完整度覆盖检查。
 
 ---
@@ -79,7 +108,7 @@ git clone https://github.com/lezi1267/opticbench.git
 cd opticbench
 
 npm install          # 安装依赖（也支持 pnpm install）
-npm test             # 运行全部 26 项光学物理与本地化测试
+npm test             # 运行全部 27 项光学物理与本地化测试
 npm run typecheck    # TypeScript 严格类型检查
 npm run build        # 生产环境打包（输出至 dist/）
 npm run dev          # 启动本地开发服务（免配置直接可用本地沙盒模式）

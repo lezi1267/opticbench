@@ -25,6 +25,35 @@
 
 **OpticBench** brings real, physically exact optical engineering out of expensive Windows-only desktop CAD licenses and into a free, instant, zero-install browser laboratory for **K-12 students, science classrooms, university optics courses, and engineers worldwide**.
 
+<p align="center">
+  <img src="./docs/screenshots/workbench-mtf.png" alt="OpticBench Engineer Workbench — Multi-Field Fraunhofer Doublet & Physical MTF Curve" width="100%" />
+</p>
+
+## Visual Tour
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/workbench-cooke.png" alt="Cooke Triplet Multi-Field Ray Coloring & Spot Diagram" />
+      <br /><sub><strong>Multi-Field Cooke Triplet (±12°) &amp; Spot Diagram</strong> — ISO 10110 glass hatching, Airy disk &amp; wavelength filter</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/explore-myopia.png" alt="K-12 Explore Mode — Nearsighted Eye & Concave Glasses Simulator" />
+      <br /><sub><strong>K-12 Explore Mode: Nearsighted Eye Lab</strong> — Concave eyeglasses snap focus directly onto the retina</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/guided-labs.png" alt="6 Deterministically Physics-Graded Optical Design Labs" />
+      <br /><sub><strong>6 Physics-Graded Optical Labs</strong> — Deterministic Snell ray-tracing verification from focus calibration to apochromats</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="./docs/screenshots/workbench-zh.png" alt="Complete Chinese Localization with Physical MTF Curve" />
+      <br /><sub><strong>Complete Bilingual UI (EN / 中文)</strong> — Localized canvas, LDE, MTF curves &amp; 19 concept cards</sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## Why OpticBench (`#social-good`)
@@ -92,7 +121,7 @@ flowchart LR
 
 ## Verified Optical Physics Benchmarks (`npm test`)
 
-All optical physics, geometry manufacturability, MTF accuracy, walkthrough state transitions, K-12 models, and Chinese localization completeness are verified by **26/26 passing Vitest tests** (`src/optics/__tests__/`):
+All optical physics, geometry manufacturability, MTF accuracy, walkthrough state transitions, K-12 models, and Chinese localization completeness are verified by **27/27 passing Vitest tests** (`src/optics/__tests__/`):
 
 | Test Suite / Benchmark | Verification Target | OpticBench Result | Status |
 |---|---|---|:---:|
@@ -103,7 +132,7 @@ All optical physics, geometry manufacturability, MTF accuracy, walkthrough state
 | Fraunhofer Achromatic Doublet (`N-BK7` + `N-SF5`) | `EFFL ≈ 100 mm`, `|LCA| < 0.25 mm` | `LCA ≈ 0.000 mm`, `RMS < 35 µm` | PASS |
 | Physical Diffraction & Polychromatic MTF | Exact circular aperture MTF at `50 lp/mm` | Matches analytical diffraction MTF & lens ordering | PASS |
 | MNEG / MNCA Geometry & Collision Audit | All 8 presets + optimized Cooke Triplet | Glass edge `>= 0.7 mm`, air gap `>= 0.45 mm`, zero crossover | PASS |
-| 6 Physics-Graded Labs + 8-Step Project + K-12 + i18n | Deterministic physics pass & full `EN`/`中文` coverage | **4 test files · 26/26 tests passing** | PASS |
+| 6 Physics-Graded Labs + 8-Step Project + K-12 + i18n | Deterministic physics pass & full `EN`/`中文` coverage | **4 test files · 27/27 tests passing** | PASS |
 
 ---
 
@@ -121,7 +150,7 @@ cd opticbench
 # Install dependencies (works with either npm or pnpm)
 npm install
 
-# Run all 26 Vitest physics, MTF, K-12, walkthrough & i18n tests
+# Run all 27 Vitest physics, MTF, K-12, walkthrough & i18n tests
 npm test
 
 # Type-check & build production bundle (dist/)
