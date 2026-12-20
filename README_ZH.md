@@ -11,6 +11,9 @@
   <a href="https://amplify-gen2.d1x27r6y9lxo3y.amplifyapp.com/?mode=explore">
     <img src="https://img.shields.io/badge/中小学生探索模式-一键进入-15293E?style=for-the-badge" alt="探索模式" />
   </a>
+  <a href="https://github.com/lezi1267/opticbench/releases/tag/v1.0.1">
+    <img src="https://img.shields.io/badge/演示视频-观看%203分钟%201080p-1E6B4B?style=for-the-badge" alt="观看 3 分钟 1080p 演示视频" />
+  </a>
   <a href="https://github.com/lezi1267/opticbench/actions/workflows/ci.yml">
     <img src="https://github.com/lezi1267/opticbench/actions/workflows/ci.yml/badge.svg" alt="CI 状态" />
   </a>

@@ -11,6 +11,9 @@
   <a href="https://amplify-gen2.d1x27r6y9lxo3y.amplifyapp.com/?mode=explore">
     <img src="https://img.shields.io/badge/K--12%20Explore-Try%20Interactive%20Lab-15293E?style=for-the-badge" alt="K-12 Explore Mode" />
   </a>
+  <a href="https://github.com/lezi1267/opticbench/releases/tag/v1.0.1">
+    <img src="https://img.shields.io/badge/Demo%20Video-Watch%203--Min%201080p-1E6B4B?style=for-the-badge" alt="Watch 3-Minute 1080p Demo Video" />
+  </a>
   <a href="https://github.com/lezi1267/opticbench/actions/workflows/ci.yml">
     <img src="https://github.com/lezi1267/opticbench/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
   </a>
