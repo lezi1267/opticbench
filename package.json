@@ -3,7 +3,30 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "OpticBench — Open-source interactive browser optical ray-tracing laboratory built with AWS Amplify Gen 3",
+  "description": "OpticBench — Open-source interactive browser optical ray-tracing laboratory (exact 3D conic Snell physics, physical MTF, LM-DLS optimizer & AWS Amplify full-stack)",
+  "license": "MIT",
+  "homepage": "https://amplify-gen2.d1x27r6y9lxo3y.amplifyapp.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lezi1267/opticbench.git"
+  },
+  "bugs": {
+    "url": "https://github.com/lezi1267/opticbench/issues"
+  },
+  "keywords": [
+    "optics",
+    "ray-tracing",
+    "lens-design",
+    "optical-engineering",
+    "mtf",
+    "dls-optimizer",
+    "zemax",
+    "physics-simulation",
+    "aws-amplify",
+    "react",
+    "typescript",
+    "education"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -29,7 +52,7 @@
     "aws-cdk-lib": "^2.279.0",
     "constructs": "^10.8.1",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2",
+    "typescript": "7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
   }
