@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, us
 import { AlertTriangle, Crosshair, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { COPY, Locale, localizeMaterialName, localizeWavelengthLabel } from '../i18n'
 import { getGlassEntry, isGlassMedium } from '../optics/glasses'
-import { auditLensGeometry, surfaceSag } from '../optics/raytracer'
+import { auditLensGeometry, computePostScreenRayEnd, surfaceSag } from '../optics/raytracer'
 import { OpticalPrescription, SystemAnalysis, WAVELENGTHS, WAVELENGTH_ORDER, getFieldColor } from '../optics/types'
 
 export interface OpticalCanvasHandle {
@@ -578,29 +578,17 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       // Dashed ray extension behind the image plane / screen along final propagation direction
       if (showPostScreenRays && ray.status === 'ok') {
         const last = ray.points[ray.points.length - 1]
-        const dir = ray.finalDir
-        if (
-          last.surfaceIndex === prescription.surfaces.length &&
-          Number.isFinite(dir.z) &&
-          Number.isFinite(dir.y) &&
-          Math.hypot(dir.y, dir.z) > 1e-9
-        ) {
-          const padMm = 20 / camera.pxPerMm
-          let tMax = Infinity
-          if (dir.z > 1e-9) {
-            tMax = Math.min(tMax, (rightZ + padMm - last.z) / dir.z)
-          } else if (dir.z < -1e-9) {
-            tMax = Math.min(tMax, (leftZ - padMm - last.z) / dir.z)
-          }
-          if (dir.y > 1e-9) {
-            tMax = Math.min(tMax, (topY + padMm - last.y) / dir.y)
-          } else if (dir.y < -1e-9) {
-            tMax = Math.min(tMax, (botY - padMm - last.y) / dir.y)
-          }
-
-          if (tMax > 0 && Number.isFinite(tMax)) {
+        if (last.surfaceIndex === prescription.surfaces.length) {
+          const endWorld = computePostScreenRayEnd(last.z, last.y, ray.finalDir.z, ray.finalDir.y, {
+            leftZ,
+            rightZ,
+            topY,
+            botY,
+            padMm: 20 / camera.pxPerMm
+          })
+          if (endWorld) {
             const startSp = worldToScreen(last.z, last.y)
-            const endSp = worldToScreen(last.z + tMax * dir.z, last.y + tMax * dir.y)
+            const endSp = worldToScreen(endWorld.z, endWorld.y)
             ctx.save()
             ctx.strokeStyle = baseColor
             ctx.globalAlpha = baseAlpha * 0.45
@@ -768,9 +756,10 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         }}
       />
 
-      {/* Top-Left Ray Color Legend & Mode Switcher + Physical Manufacturability Warning */}
-      <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
-        <div className="flex flex-wrap items-center gap-2 border border-[var(--border-strong)] bg-[var(--bg-panel)]/95 px-2 py-1 text-[11px]">
+      {/* Top Overlay: Left Legend & Warnings + Right Mechanical Viewport Toolbar (flex-wrap avoids overlap on narrow viewports) */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start justify-between gap-2">
+        <div data-testid="canvas-legend-bar" className="flex max-w-full flex-col items-start gap-1.5">
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2 border border-[var(--border-strong)] bg-[var(--bg-panel)]/95 px-2 py-1 text-[11px]">
           <div className="inline-flex border border-[var(--border-subtle)] bg-[var(--bg-bench)]">
             <button
               type="button"
@@ -868,8 +857,11 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         )}
       </div>
 
-      {/* Top-Right Hairline Mechanical Viewport Toolbar */}
-      <div className="absolute right-3 top-3 flex items-center border border-[var(--border-strong)] bg-[var(--bg-panel)]">
+        {/* Top-Right Hairline Mechanical Viewport Toolbar */}
+        <div
+          data-testid="canvas-viewport-toolbar"
+          className="pointer-events-auto ml-auto flex shrink-0 items-center border border-[var(--border-strong)] bg-[var(--bg-panel)]"
+        >
         <button
           type="button"
           onClick={() => {
@@ -922,6 +914,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
             <span>{showGhost ? t.ghostOn : t.ghostOff}</span>
           </button>
         )}
+        </div>
       </div>
 
       {/* Bottom-Right Live Vernier Coordinate Readout */}

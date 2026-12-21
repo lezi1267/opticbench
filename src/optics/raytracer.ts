@@ -806,3 +806,53 @@ export function computeMtfAnalysis(
     fields
   }
 }
+
+export interface ViewportWorldBounds {
+  leftZ: number
+  rightZ: number
+  topY: number
+  botY: number
+  padMm?: number
+}
+
+/**
+ * Clip a post-screen ray extension starting at (originZ, originY) along (dirZ, dirY)
+ * against the visible world-space viewport bounds (expanded by padMm).
+ * Supports both forward refractive rays (dirZ > 0) and backward reflective rays (dirZ < 0).
+ */
+export function computePostScreenRayEnd(
+  originZ: number,
+  originY: number,
+  dirZ: number,
+  dirY: number,
+  bounds: ViewportWorldBounds
+): { z: number; y: number } | null {
+  if (
+    !Number.isFinite(originZ) ||
+    !Number.isFinite(originY) ||
+    !Number.isFinite(dirZ) ||
+    !Number.isFinite(dirY) ||
+    Math.hypot(dirY, dirZ) <= 1e-9
+  ) {
+    return null
+  }
+
+  const padMm = bounds.padMm ?? 0
+  let tMax = Infinity
+  if (dirZ > 1e-9) {
+    tMax = Math.min(tMax, (bounds.rightZ + padMm - originZ) / dirZ)
+  } else if (dirZ < -1e-9) {
+    tMax = Math.min(tMax, (bounds.leftZ - padMm - originZ) / dirZ)
+  }
+  if (dirY > 1e-9) {
+    tMax = Math.min(tMax, (bounds.topY + padMm - originY) / dirY)
+  } else if (dirY < -1e-9) {
+    tMax = Math.min(tMax, (bounds.botY - padMm - originY) / dirY)
+  }
+
+  if (!(tMax > 0) || !Number.isFinite(tMax)) return null
+  return {
+    z: originZ + tMax * dirZ,
+    y: originY + tMax * dirY
+  }
+}

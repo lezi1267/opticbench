@@ -9,6 +9,7 @@ import {
   auditLensGeometry,
   computeMtfAnalysis,
   computeParaxialProperties,
+  computePostScreenRayEnd,
   diffractionMtfAt
 } from '../raytracer'
 
@@ -203,5 +204,35 @@ describe('OpticBench exact optical physics engine', () => {
     const asph = PRESET_LENSES.find((p) => p.id === 'aspheric-fast')!
     const asphAnalysis = analyzeOpticalSystem(asph)
     expect(Math.abs(asphAnalysis.metrics.lsaMm ?? 99)).toBeLessThan(0.05)
+  })
+
+  it('clips post-screen ray extensions to viewport bounds for forward refraction, backward reflection, and edge cases', () => {
+    const bounds = { leftZ: -150, rightZ: 140, topY: 40, botY: -40, padMm: 5 }
+
+    // Forward refractive ray hitting right viewport edge
+    const forward = computePostScreenRayEnd(100, 0, 0.995, 0.1, bounds)
+    expect(forward).not.toBeNull()
+    expect(forward!.z).toBeCloseTo(145, 6)
+    expect(forward!.y).toBeCloseTo((45 / 0.995) * 0.1, 6)
+
+    // Steeply diverging ray hitting top edge before reaching right edge
+    const steep = computePostScreenRayEnd(100, 10, 0.5, 0.866, bounds)
+    expect(steep).not.toBeNull()
+    expect(steep!.y).toBeCloseTo(45, 6)
+    expect(steep!.z).toBeLessThan(145)
+
+    // Backward reflective ray (parabolic mirror) extending left past image plane
+    const reflected = computePostScreenRayEnd(-120, 0, -0.98, -0.2, bounds)
+    expect(reflected).not.toBeNull()
+    expect(reflected!.z).toBeCloseTo(-155, 6)
+    expect(reflected!.y).toBeLessThan(0)
+
+    // Origin already outside viewport along propagation direction -> returns null
+    expect(computePostScreenRayEnd(160, 0, 1, 0, bounds)).toBeNull()
+    expect(computePostScreenRayEnd(-160, 0, -1, 0, bounds)).toBeNull()
+
+    // Degenerate / non-finite vectors -> returns null
+    expect(computePostScreenRayEnd(100, 0, 0, 0, bounds)).toBeNull()
+    expect(computePostScreenRayEnd(100, 0, Number.NaN, 0.1, bounds)).toBeNull()
   })
 })
