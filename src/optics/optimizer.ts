@@ -271,7 +271,8 @@ export function optimizePrescription(
   options: OptimizeOptions = {}
 ): OptimizeResult {
   const vars = collectVariables(input)
-  const initialAnalysis = analyzeOpticalSystem(input, { fastMode: true })
+  // Evaluate initial metrics with full pupil sampling so reported RMS matches UI telemetry identically
+  const initialAnalysis = analyzeOpticalSystem(input)
 
   // If no variables marked, snap image plane thickness analytically to best focus
   if (vars.length === 0) {
@@ -281,7 +282,7 @@ export function optimizePrescription(
         initialAnalysis.metrics.bestFocusThickness.toFixed(3)
       )
     }
-    const finalAnalysis = analyzeOpticalSystem(next, { fastMode: true })
+    const finalAnalysis = analyzeOpticalSystem(next)
     return {
       prescription: next,
       initialRmsUm: initialAnalysis.metrics.rmsSpotUm,
@@ -384,7 +385,7 @@ export function optimizePrescription(
   }
 
   const bestPrescription = applyVector(input, vars, x, true)
-  const finalAnalysis = analyzeOpticalSystem(bestPrescription, { fastMode: true })
+  const finalAnalysis = analyzeOpticalSystem(bestPrescription)
 
   return {
     prescription: bestPrescription,

@@ -44,7 +44,7 @@ export function MyDesignsDrawer({
     locale === 'zh' && currentPrescription.titleZh ? currentPrescription.titleZh : currentPrescription.title
   const [title, setTitle] = useState(defaultTitle)
   const [description, setDescription] = useState('')
-  const [isPublic, setIsPublic] = useState(true)
+  const [isPublic, setIsPublic] = useState(false)
   const [saving, setSaving] = useState(false)
   const t = COPY[locale]
   const cloudConfigured = isCloudBackendConfigured()

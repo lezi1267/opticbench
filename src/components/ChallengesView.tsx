@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Award, BookOpen, CheckCircle2, ChevronRight, Circle, HelpCircle, RotateCcw, X } from 'lucide-react'
+import { ArrowLeft, Award, BookOpen, CheckCircle2, ChevronRight, Circle, HelpCircle, RotateCcw, X } from 'lucide-react'
 import { COPY, Locale } from '../i18n'
 import { StoredChallengeProgress } from '../lib/backend'
 import { OPTICAL_CHALLENGES, OpticalChallenge, evaluateChallenge } from '../optics/challenges'
@@ -114,6 +114,7 @@ interface ActiveChallengeBarProps {
   metrics: OpticalMetrics
   prescription: OpticalPrescription
   onReset: () => void
+  onBackToLabs: () => void
   onExit: () => void
   onOpenConcept: (id: ConceptId) => void
   locale: Locale
@@ -133,6 +134,7 @@ export function ActiveChallengeBar({
   metrics,
   prescription,
   onReset,
+  onBackToLabs,
   onExit,
   onOpenConcept,
   locale
@@ -164,7 +166,15 @@ export function ActiveChallengeBar({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onBackToLabs}
+            className="flex items-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+          >
+            <ArrowLeft className="h-3 w-3" />
+            <span>{locale === 'zh' ? '返回闯关列表' : 'All Labs'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowHints((v) => !v)}
@@ -185,7 +195,7 @@ export function ActiveChallengeBar({
             type="button"
             onClick={onExit}
             className="p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-            title={t.labs.exitLab}
+            title={locale === 'zh' ? '退出闯关并保留当前光路在自由工作台' : 'Exit lab & keep lens in workbench'}
           >
             <X className="h-3.5 w-3.5" />
           </button>

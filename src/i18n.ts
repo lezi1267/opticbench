@@ -40,7 +40,7 @@ export const COPY = {
     analysis: {
       spotDiagram: 'Spot Diagram',
       mtfCurve: 'MTF Curve',
-      rayFan: 'Ray Aberration Fan',
+      rayFan: 'Ray Fan',
       abbeMap: 'Abbe Glass Map',
       clickGlassHint: 'Click any glass to assign it to the selected surface',
       selectedSurface: 'Selected Surface',
@@ -69,8 +69,8 @@ export const COPY = {
       varR: 'Var R',
       varT: 'Var d',
       varK: 'Var k',
-      customNd: 'Index n_d',
-      customVd: 'Abbe V_d',
+      customNd: 'Index nd',
+      customVd: 'Abbe Vd',
       removeSurface: 'Remove surface'
     },
     labs: {
@@ -119,12 +119,12 @@ export const COPY = {
       publicBadge: 'Public',
       privateBadge: 'Private',
       emptyDesigns: 'No saved designs yet. Save your current optical bench above.',
-      signInPrompt: 'Sign in with AWS Amplify Cognito Auth to sync designs across devices and publish to the Community Gallery.'
+      signInPrompt: 'Sign in to sync your saved optical designs, snapshots, and lab progress across devices.'
     },
     auth: {
       signInTitle: 'Sign In to OpticBench',
       signUpTitle: 'Create OpticBench Account',
-      subtitleCloud: 'Powered by AWS Amplify Gen 2 (Amazon Cognito & Owner-Isolated AppSync/DynamoDB)',
+      subtitleCloud: 'Sync your designs and lab progress across devices (powered by AWS Amplify).',
       subtitleLocal: 'Backend outputs not found in this local build — designs save locally in browser storage.',
       nameLabel: 'Display Name',
       emailLabel: 'Email',
@@ -218,8 +218,8 @@ export const COPY = {
       varR: '半径可变',
       varT: '厚度可变',
       varK: '非球面可变',
-      customNd: '折射率 n_d',
-      customVd: '阿贝数 V_d',
+      customNd: '折射率 nd',
+      customVd: '阿贝数 Vd',
       removeSurface: '删除表面'
     },
     labs: {
@@ -268,12 +268,12 @@ export const COPY = {
       publicBadge: '公开',
       privateBadge: '私有',
       emptyDesigns: '暂无已保存方案，可在上方保存当前光学台配置。',
-      signInPrompt: '登录 AWS Amplify Cognito 账号即可跨设备云端同步方案、历史快照与实验通关记录。'
+      signInPrompt: '登录云端账号即可跨设备同步你的光学方案、历史快照与实验通关记录。'
     },
     auth: {
       signInTitle: '登录 OpticBench',
       signUpTitle: '注册 OpticBench 账号',
-      subtitleCloud: '由 AWS Amplify Gen 2（Amazon Cognito 认证 + 归属隔离 AppSync/DynamoDB）驱动',
+      subtitleCloud: '使用云端账号跨设备安全同步你的光学方案与实验进度（AWS Amplify 云端驱动）',
       subtitleLocal: '当前本地构建尚未生成 amplify_outputs.json，数据将保存在浏览器本地存储中。',
       nameLabel: '显示昵称',
       emailLabel: '邮箱地址',
@@ -287,16 +287,16 @@ export const COPY = {
     share: {
       title: '分享与工程导出',
       linkTitle: '一键分享链接',
-      linkDescCloud: '云端永久分享链接（AWS Amplify 云端）或自包含处方链接：',
-      linkDescLocal: '自包含光学处方链接 — 在任意浏览器打开即可精确复现当前光路：',
+      linkDescCloud: '云端永久分享链接或自包含光路参数链接：',
+      linkDescLocal: '自包含光路参数链接 — 在任意浏览器打开即可精确复现当前光路：',
       copyLink: '复制链接',
       copied: '已复制！',
       exportTitle: '光学工程导出',
-      exportZmx: 'Zemax OpticStudio 处方 (.zmx)',
+      exportZmx: 'Zemax 镜头处方 (.zmx)',
       exportCsv: '镜头数据表 (.csv)',
-      exportJson: 'OpticBench 处方 (.json)',
+      exportJson: 'OpticBench 设计文件 (.json)',
       exportPng: '高清光路截图 (.png)',
-      importJson: '导入 JSON 处方'
+      importJson: '导入 JSON 设计文件'
     }
   }
 } as const

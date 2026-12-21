@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Crosshair, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
-import { COPY, Locale, localizeMaterialName, localizeWavelengthLabel } from '../i18n'
+import { COPY, Locale, localizeMaterialName, localizeSurfaceLabel, localizeWavelengthLabel } from '../i18n'
 import { getGlassEntry, isGlassMedium } from '../optics/glasses'
 import { auditLensGeometry, computePostScreenRayEnd, surfaceSag } from '../optics/raytracer'
 import { OpticalPrescription, SystemAnalysis, WAVELENGTHS, WAVELENGTH_ORDER, getFieldColor } from '../optics/types'
@@ -17,6 +17,8 @@ interface OpticalCanvasProps {
   ghostAnalysis: SystemAnalysis | null
   showGhost: boolean
   onToggleGhost: () => void
+  showPostScreenRays?: boolean
+  onTogglePostScreenRays?: () => void
   selectedSurfaceIndex: number
   onSelectSurface: (index: number) => void
   onUserZoomFocus?: () => void
@@ -78,6 +80,8 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     ghostAnalysis,
     showGhost,
     onToggleGhost,
+    showPostScreenRays: showPostScreenRaysProp,
+    onTogglePostScreenRays,
     selectedSurfaceIndex,
     onSelectSurface,
     onUserZoomFocus,
@@ -95,7 +99,12 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
   const [cursorMm, setCursorMm] = useState<{ z: number; y: number } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [rayColorPref, setRayColorPref] = useState<'auto' | 'field' | 'wavelength'>('auto')
-  const [showPostScreenRays, setShowPostScreenRays] = useState(true)
+  const [internalPostScreenRays, setInternalPostScreenRays] = useState(true)
+  const showPostScreenRays = showPostScreenRaysProp ?? internalPostScreenRays
+  const handleTogglePostScreenRays = () => {
+    if (onTogglePostScreenRays) onTogglePostScreenRays()
+    else setInternalPostScreenRays((v) => !v)
+  }
   const dragStartRef = useRef<{ x: number; y: number; cam: Camera } | null>(null)
 
   const t = COPY[locale]
@@ -393,12 +402,21 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
             ctx.lineTo(sp.sx + 7, sp.sy - 5)
             ctx.stroke()
           }
+
+          // Mirror nameplate above top rim
+          const topMirrorPt = pts[pts.length - 1]
+          const topMirrorSp = worldToScreen(topMirrorPt.z, topMirrorPt.y)
+          ctx.fillStyle = isDark ? '#B4AFA3' : '#2C3540'
+          ctx.font = '600 10px "JetBrains Mono", monospace'
+          ctx.textAlign = 'center'
+          const mirrorLabel = localizeSurfaceLabel(s.label, locale) || localizeMaterialName('MIRROR', locale)
+          ctx.fillText(mirrorLabel, topMirrorSp.sx, Math.max(58, topMirrorSp.sy - (s.isStop ? 20 : 10)))
           ctx.restore()
         }
       }
     }
 
-    // 5. Highlight Selected Surface (Vermilion Vernier Accent) & Aperture Stop Blades
+    // 5. Highlight Selected Surface (High-Contrast Archival Plum/Orchid Vernier so it never clashes with red C-line!) & Aperture Stop Blades
     prescription.surfaces.forEach((s, idx) => {
       const pts = sampleSurface(idx, s.semiDiameter)
       if (idx === selectedSurfaceIndex && pts.length >= 2) {
@@ -409,7 +427,11 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
           if (pIdx === 0) ctx.moveTo(sp.sx, sp.sy)
           else ctx.lineTo(sp.sx, sp.sy)
         })
-        ctx.strokeStyle = isDark ? '#E06149' : '#C2412D'
+        // Crisp canvas-backed halo keeps selected surface distinct even across dense overlapping rays
+        ctx.strokeStyle = isDark ? 'rgba(20, 20, 18, 0.78)' : 'rgba(245, 242, 235, 0.85)'
+        ctx.lineWidth = 5.2
+        ctx.stroke()
+        ctx.strokeStyle = isDark ? '#F080C0' : '#8B1E6B'
         ctx.lineWidth = 2.6
         ctx.stroke()
         ctx.restore()
@@ -468,7 +490,8 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     ctx.fillStyle = isDark ? '#B4AFA3' : '#171A1C'
     ctx.font = '600 10px "JetBrains Mono", monospace'
     ctx.textAlign = 'center'
-    ctx.fillText(imagePlaneLabel, imgTop.sx, imgTop.sy - 8)
+    const imgLabelY = Math.max(58, imgTop.sy - 8)
+    ctx.fillText(imagePlaneLabel, imgTop.sx, imgLabelY)
 
     if (analysis.metrics.paraxialFocusZ !== null) {
       const fPt = worldToScreen(analysis.metrics.paraxialFocusZ, 0)
@@ -527,13 +550,13 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
           : spec.lightModeColor
       const isOffAxis = ray.fieldIndex > 0
 
-      // On light drafting paper in wavelength mode, tiny 0.55px chromatic offset keeps overlapping F/d/C inks legible
+      // On light drafting paper in wavelength mode, subtle 0.85px chromatic offset keeps overlapping F/d/C inks all legible
       const screenYOffset =
         !colorByField && !isDark && multiWavelength
           ? ray.wavelength === 'F'
-            ? -0.6
+            ? -0.85
             : ray.wavelength === 'C'
-              ? 0.6
+              ? 0.85
               : 0
           : 0
 
@@ -553,7 +576,14 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
                   : 0.74
                 : 0.92
           : 0.35
-      const baseWidth = Math.abs(ray.pupilY) < 0.05 ? 1.85 : 1.32
+      const baseWidth =
+        !colorByField && !isDark && multiWavelength
+          ? Math.abs(ray.pupilY) < 0.05
+            ? 1.55
+            : 1.1
+          : Math.abs(ray.pupilY) < 0.05
+            ? 1.85
+            : 1.32
 
       ctx.strokeStyle = baseColor
       ctx.globalAlpha = baseAlpha
@@ -618,7 +648,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     }
     ctx.restore()
 
-    // 8b. Incoming Field Angle Callout Labels matched to each field's color
+    // 8b. Incoming Field Angle Callout Labels matched to each field's color (with backing pill so beams never obscure text)
     const fields = prescription.source.fieldAnglesDeg
     if (fields.length > 1 || (fields.length === 1 && Math.abs(fields[0]) > 0.01)) {
       ctx.save()
@@ -631,8 +661,14 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         const startPt = chiefRay?.points[0]
         if (!startPt) return
         const sp = worldToScreen(startPt.z, startPt.y)
+        const txt = `${deg > 0 ? '+' : ''}${deg}°`
+        const tw = ctx.measureText(txt).width
+        const tx = Math.max(tw + 10, sp.sx - 8)
+        const ty = Math.max(64, Math.min(size.height - 28, sp.sy + 3))
+        ctx.fillStyle = isDark ? 'rgba(20, 20, 18, 0.82)' : 'rgba(245, 242, 235, 0.88)'
+        ctx.fillRect(tx - tw - 4, ty - 10, tw + 8, 13)
         ctx.fillStyle = colorByField ? getFieldColor(fi, isDark) : isDark ? '#B4AFA3' : '#15293E'
-        ctx.fillText(`${deg > 0 ? '+' : ''}${deg}°`, sp.sx - 6, sp.sy + 3)
+        ctx.fillText(txt, tx, ty)
       })
       ctx.restore()
     }
@@ -789,7 +825,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
 
           <button
             type="button"
-            onClick={() => setShowPostScreenRays((v) => !v)}
+            onClick={handleTogglePostScreenRays}
             className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
               showPostScreenRays
                 ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--text-primary)]'
@@ -805,10 +841,10 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
             <span>{locale === 'zh' ? '屏后虚线' : 'Post-Screen'}</span>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-[10.5px] text-[var(--text-primary)]">
+          <div className="flex flex-wrap items-center gap-2 font-mono-num text-[10.5px] text-[var(--text-primary)]">
             {effectiveRayColorMode === 'field'
               ? prescription.source.fieldAnglesDeg.map((deg, idx) => (
-                  <span key={`${deg}-${idx}`} className="inline-flex items-center gap-1">
+                  <span key={`${deg}-${idx}`} className="inline-flex items-center gap-1 whitespace-nowrap">
                     <span
                       className="inline-block h-2 w-2.5 shrink-0"
                       style={{ backgroundColor: getFieldColor(idx, theme === 'dark') }}
@@ -825,14 +861,26 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
                   </span>
                 ))
               : WAVELENGTH_ORDER.filter((w) => prescription.source.activeWavelengths.includes(w)).map((w) => (
-                  <span key={w} className="inline-flex items-center gap-1">
+                  <span
+                    key={w}
+                    className="inline-flex items-center gap-1 whitespace-nowrap"
+                    title={localizeWavelengthLabel(w, locale)}
+                  >
                     <span
                       className="inline-block h-2 w-2.5 shrink-0"
                       style={{
                         backgroundColor: theme === 'dark' ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor
                       }}
                     />
-                    <span>{localizeWavelengthLabel(w, locale)}</span>
+                    <span>
+                      {locale === 'zh'
+                        ? w === 'F'
+                          ? '蓝 F 486'
+                          : w === 'd'
+                            ? '黄 d 588'
+                            : '红 C 656'
+                        : `${w} ${Math.round(WAVELENGTHS[w].nm)}nm`}
+                    </span>
                   </span>
                 ))}
           </div>

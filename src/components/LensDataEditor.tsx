@@ -20,6 +20,7 @@ interface LensDataEditorProps {
   onSelectSurface: (index: number) => void
   onChangePrescription: (next: OpticalPrescription, action?: WalkthroughActionType) => void
   onAutoFocus: () => void
+  onOpenGallery?: () => void
   onOpenConcept: (id: ConceptId) => void
   theme: 'dark' | 'light'
   locale: Locale
@@ -32,6 +33,7 @@ export function LensDataEditor({
   onSelectSurface,
   onChangePrescription,
   onAutoFocus,
+  onOpenGallery,
   onOpenConcept,
   theme,
   locale
@@ -559,11 +561,51 @@ export function LensDataEditor({
             })}
           </tbody>
         </table>
+
+        {prescription.surfaces.length === 1 &&
+          prescription.surfaces[0].material === 'AIR' &&
+          prescription.surfaces[0].radius === null && (
+            <div className="mx-3 my-3 border border-dashed border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-2.5 text-[11px] text-[var(--text-secondary)]">
+              <div className="font-semibold text-[var(--text-primary)]">
+                {locale === 'zh' ? '空白光学导轨已就绪' : 'Blank Optical Rail Ready'}
+              </div>
+              <p className="mt-0.5 leading-relaxed text-[var(--text-muted)]">
+                {locale === 'zh'
+                  ? '当前暂无聚焦元件，可一键放入标准透镜开始实时光线追迹，或直接打开经典镜头库：'
+                  : 'Drop in an optical element to begin live ray tracing, or inspect a reference objective:'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={addSingletElement}
+                  className="border border-[var(--accent-primary)] bg-[var(--accent-primary)] px-2 py-1 text-[10.5px] font-semibold text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)]"
+                >
+                  {locale === 'zh' ? '+ 放一片单透镜' : '+ Insert Singlet'}
+                </button>
+                <button
+                  type="button"
+                  onClick={addDoubletElement}
+                  className="border border-[var(--border-strong)] bg-[var(--bg-panel)] px-2 py-1 text-[10.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                >
+                  {locale === 'zh' ? '+ 双合消色差镜' : '+ Achromatic Doublet'}
+                </button>
+                {onOpenGallery && (
+                  <button
+                    type="button"
+                    onClick={onOpenGallery}
+                    className="border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1 text-[10.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  >
+                    {locale === 'zh' ? '浏览经典镜头库 →' : 'Browse Library →'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
       </div>
 
       {/* 3. Pinned Vernier Fine-Tuner for Selected Surface */}
       {activeSurf && (
-        <div className="shrink-0 bg-[var(--bg-bench)] px-3.5 py-3">
+        <div className="shrink-0 bg-[var(--bg-bench)] px-3.5 pt-3 pb-4">
           <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
             <div className="flex min-w-0 items-center gap-2">
               <span className="font-mono-num shrink-0 bg-[var(--accent-vermilion)] px-1.5 py-0.5 text-[10px] font-bold text-white">
@@ -720,7 +762,7 @@ export function LensDataEditor({
                 <optgroup label={locale === 'zh' ? '基础介质' : 'Basic'}>
                   <option value="AIR">{locale === 'zh' ? '空气 (n=1.000)' : 'Air (n=1.000)'}</option>
                   <option value="MIRROR">{locale === 'zh' ? '反射镜（全反射）' : 'Mirror (Reflective)'}</option>
-                  <option value="CUSTOM">{locale === 'zh' ? '自定义玻璃 (n_d / V_d)' : 'Custom (n_d / V_d)'}</option>
+                  <option value="CUSTOM">{locale === 'zh' ? '自定义玻璃 (nd / Vd)' : 'Custom (nd / Vd)'}</option>
                 </optgroup>
                 <optgroup label={locale === 'zh' ? '超低色散 / 萤石玻璃' : 'ED / Fluorite'}>
                   {GLASS_CATALOG.filter((g) => g.category === 'ed').map((g) => (

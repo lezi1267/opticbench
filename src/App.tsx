@@ -118,6 +118,17 @@ function getInitialLocale(): Locale {
   return 'en'
 }
 
+function getInitialPostScreenRays(): boolean {
+  try {
+    const saved = window.localStorage.getItem('opticbench.postScreenRays')
+    if (saved === 'false') return false
+    if (saved === 'true') return true
+  } catch {
+    // Ignore storage access issues
+  }
+  return true
+}
+
 export default function App() {
   const [locale, setLocale] = useState<Locale>(getInitialLocale)
   const localeRef = useRef<Locale>(locale)
@@ -125,6 +136,7 @@ export default function App() {
   // Default to Optical Monograph Archival Vellum (Light) world — zero generic AI dark-slate vibe!
   const [theme, setTheme] = useState<'dark' | 'light'>('light')
   const [tab, setTab] = useState<ActiveTab>(getInitialTabFromPath)
+  const [showPostScreenRays, setShowPostScreenRays] = useState<boolean>(getInitialPostScreenRays)
 
   // === Engineering Workbench Independent State (isolated from Explore!) ===
   const [prescription, setPrescription] = useState<OpticalPrescription>(() => createBlankPrescription())
@@ -234,6 +246,14 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('opticbench.postScreenRays', String(showPostScreenRays))
+    } catch {
+      // Ignore storage access issues
+    }
+  }, [showPostScreenRays])
 
   useEffect(() => {
     document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en'
@@ -656,6 +676,8 @@ export default function App() {
   }, [tab, exploreGuideVisible, explorePrescription, exploreAnalysis.metrics])
 
   const completedLabCount = OPTICAL_CHALLENGES.filter((c) => challengeProgress[c.id]?.completed).length
+  const hasWorkbenchOpticalElement = prescription.surfaces.some((s) => s.material !== 'AIR' || s.radius !== null)
+  const hasExploreOpticalElement = explorePrescription.surfaces.some((s) => s.material !== 'AIR' || s.radius !== null)
   const isDiffLimited =
     analysis.metrics.airyRadiusUm !== null && analysis.metrics.rmsSpotUm <= analysis.metrics.airyRadiusUm
   const exploreImagePlaneLabel = isMyopiaEyeModel(explorePrescription)
@@ -793,9 +815,23 @@ export default function App() {
                 </button>
                 <span
                   className="hidden min-w-0 truncate text-xs font-medium text-[var(--text-secondary)] sm:inline"
-                  title={locale === 'zh' && prescription.titleZh ? prescription.titleZh : prescription.title}
+                  title={
+                    activeChallenge
+                      ? locale === 'zh'
+                        ? activeChallenge.titleZh
+                        : activeChallenge.title
+                      : locale === 'zh' && prescription.titleZh
+                        ? prescription.titleZh
+                        : prescription.title
+                  }
                 >
-                  {locale === 'zh' && prescription.titleZh ? prescription.titleZh : prescription.title}
+                  {activeChallenge
+                    ? locale === 'zh'
+                      ? activeChallenge.titleZh
+                      : activeChallenge.title
+                    : locale === 'zh' && prescription.titleZh
+                      ? prescription.titleZh
+                      : prescription.title}
                 </span>
               </div>
             ) : tab === 'explore' ? (
@@ -845,8 +881,15 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleAutoOptimize}
-                  title={t.autoOptimize}
-                  className="flex items-center gap-1.5 bg-[var(--accent-vermilion)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-vermilion-hover)] sm:px-3"
+                  disabled={!hasWorkbenchOpticalElement}
+                  title={
+                    hasWorkbenchOpticalElement
+                      ? t.autoOptimize
+                      : locale === 'zh'
+                        ? '请先放入单透镜、双合镜或反射镜后再运行自动优化'
+                        : 'Insert a lens or mirror before running Auto-Optimize'
+                  }
+                  className="flex items-center gap-1.5 bg-[var(--accent-vermilion)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-vermilion-hover)] disabled:cursor-not-allowed disabled:opacity-45 sm:px-3"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">{t.autoOptimize}</span>
@@ -875,8 +918,17 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleExploreOptimize}
-                  title={locale === 'zh' ? '一键变清晰' : 'Auto-Sharpen'}
-                  className="flex items-center gap-1.5 bg-[var(--accent-vermilion)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-vermilion-hover)] sm:px-3"
+                  disabled={!hasExploreOpticalElement}
+                  title={
+                    hasExploreOpticalElement
+                      ? locale === 'zh'
+                        ? '一键变清晰'
+                        : 'Auto-Sharpen'
+                      : locale === 'zh'
+                        ? '请先放入镜片或反光镜'
+                        : 'Add a lens or mirror first'
+                  }
+                  className="flex items-center gap-1.5 bg-[var(--accent-vermilion)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-vermilion-hover)] disabled:cursor-not-allowed disabled:opacity-45 sm:px-3"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">{locale === 'zh' ? '一键变清晰' : 'Auto-Sharpen'}</span>
@@ -901,6 +953,10 @@ export default function App() {
                     metrics={analysis.metrics}
                     prescription={prescription}
                     onReset={() => setPrescription(clonePrescription(activeChallenge.starter))}
+                    onBackToLabs={() => {
+                      setActiveChallenge(null)
+                      navigateTab('labs')
+                    }}
                     onExit={() => setActiveChallenge(null)}
                     onOpenConcept={setActiveConcept}
                     locale={locale}
@@ -1000,9 +1056,9 @@ export default function App() {
                 )
               )}
 
-              {/* Engineering First-Order Telemetry Register */}
-              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-1.5 text-xs">
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              {/* Engineering First-Order Telemetry Register (strict single-row horizontal scroll so canvas height never shrinks) */}
+              <div className="flex shrink-0 flex-nowrap items-center justify-between gap-x-4 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-xs">
+                <div className="flex shrink-0 flex-nowrap items-center gap-x-4">
                   <MetricItem
                     label={t.metrics.effl}
                     value={analysis.metrics.effl !== null ? `${analysis.metrics.effl.toFixed(2)} mm` : '∞'}
@@ -1061,7 +1117,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveConcept('throughput')}
-                  className="font-mono-num text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+                  className="font-mono-num shrink-0 whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
                 >
                   {t.metrics.throughput}:{' '}
                   <span
@@ -1084,6 +1140,8 @@ export default function App() {
                 ghostAnalysis={ghostAnalysis}
                 showGhost={showGhost}
                 onToggleGhost={() => setShowGhost((v) => !v)}
+                showPostScreenRays={showPostScreenRays}
+                onTogglePostScreenRays={() => setShowPostScreenRays((v) => !v)}
                 selectedSurfaceIndex={selectedSurfaceIndex}
                 onSelectSurface={setSelectedSurfaceIndex}
                 onUserZoomFocus={() => applyWalkthroughAction('zoom_focus', prescription, analysis.metrics)}
@@ -1116,6 +1174,7 @@ export default function App() {
                 if (action) applyWalkthroughAction(action, next)
               }}
               onAutoFocus={handleAutoFocus}
+              onOpenGallery={() => navigateTab('gallery')}
               onOpenConcept={setActiveConcept}
               theme={theme}
               locale={locale}
@@ -1147,8 +1206,8 @@ export default function App() {
                     exploreCanvasRef.current?.fitView()
                     showToast(
                       locale === 'zh'
-                        ? '拖动右侧「屏幕位置」或点「自动对齐最清晰点」，找到最烫的焦点！'
-                        : 'Slide Screen Position on the right (or click Snap to Sharpest Focus) to catch the hot spot!'
+                        ? '拖动右侧「屏幕位置」或点「自动对焦」，找到最烫的焦点！'
+                        : 'Slide Screen Position on the right (or click Auto-Focus) to catch the hot spot!'
                     )
                   }}
                   onMissionRainbow={() => {
@@ -1188,9 +1247,9 @@ export default function App() {
                 />
               )}
 
-              {/* Explorer Friendly Telemetry Register */}
-              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-1.5 text-xs">
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+              {/* Explorer Friendly Telemetry Register (strict single-row horizontal scroll) */}
+              <div className="flex shrink-0 flex-nowrap items-center justify-between gap-x-4 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-xs">
+                <div className="flex shrink-0 flex-nowrap items-center gap-x-4">
                   <MetricItem
                     label={locale === 'zh' ? '焦距' : 'Focal Length'}
                     value={exploreAnalysis.metrics.effl !== null ? `${exploreAnalysis.metrics.effl.toFixed(1)} mm` : '∞'}
@@ -1246,7 +1305,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveConcept('throughput')}
-                  className="font-mono-num text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+                  className="font-mono-num shrink-0 whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
                 >
                   {t.metrics.throughput}:{' '}
                   <span
@@ -1268,6 +1327,8 @@ export default function App() {
                 ghostAnalysis={exploreGhostAnalysis}
                 showGhost={exploreShowGhost}
                 onToggleGhost={() => setExploreShowGhost((v) => !v)}
+                showPostScreenRays={showPostScreenRays}
+                onTogglePostScreenRays={() => setShowPostScreenRays((v) => !v)}
                 selectedSurfaceIndex={exploreSelectedSurfaceIndex}
                 onSelectSurface={setExploreSelectedSurfaceIndex}
                 onUserZoomFocus={() => {
@@ -1472,7 +1533,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 border border-[var(--border-strong)] bg-[var(--bg-rail)] px-4 py-2 text-xs font-medium text-[var(--bg-rail-active)] animate-reveal"
+          className="pointer-events-none fixed bottom-4 left-1/2 z-50 max-w-[92vw] -translate-x-1/2 border border-[var(--border-strong)] bg-[var(--bg-rail)] px-4 py-2 text-xs font-medium text-[var(--bg-rail-active)] animate-reveal lg:bottom-[224px] lg:left-[calc(54px+(100vw-466px)/2)]"
           style={{ boxShadow: 'var(--shadow-popover)' }}
         >
           {toast}
@@ -1534,14 +1595,14 @@ function MetricItem({
     <button
       type="button"
       onClick={onClick}
-      className="group flex items-baseline gap-1.5 text-left"
+      className="group flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-left"
       title={locale === 'zh' ? `点击查看「${label}」原理` : `Click to learn about ${label}`}
     >
-      <span className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 transition-colors group-hover:text-[var(--accent-vermilion)]">
+      <span className="whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 transition-colors group-hover:text-[var(--accent-vermilion)]">
         {label}
       </span>
       <span
-        className={`font-mono-num text-xs font-semibold ${
+        className={`font-mono-num whitespace-nowrap text-xs font-semibold ${
           highlight === 'emerald' ? 'text-[var(--accent-emerald)]' : 'text-[var(--text-primary)]'
         }`}
       >

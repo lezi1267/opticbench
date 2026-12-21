@@ -55,8 +55,8 @@ export function AnalysisDock({
   return (
     <section className="flex h-[214px] shrink-0 flex-col border-t border-[var(--border-strong)] bg-[var(--bg-panel)]">
       {/* Hairline Ruled Tab Header */}
-      <div className="flex h-9 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-chrome)] px-3">
-        <div className="flex h-full shrink-0 items-center whitespace-nowrap">
+      <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-chrome)] px-3">
+        <div className="flex h-full min-w-0 items-center overflow-x-auto whitespace-nowrap">
           {(
             [
               { id: 'spot', icon: CircleDot, label: t.analysis.spotDiagram },
@@ -72,13 +72,13 @@ export function AnalysisDock({
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
-                className={`flex h-full items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition-colors ${
+                className={`flex h-full shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-xs font-medium transition-colors ${
                   isActive
                     ? 'border-[var(--accent-vermilion)] bg-[var(--bg-panel)] text-[var(--text-primary)] font-semibold'
                     : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span>{item.label}</span>
               </button>
             )
@@ -88,39 +88,42 @@ export function AnalysisDock({
             onClick={() =>
               onOpenConcept(tab === 'spot' ? 'spotDiagram' : tab === 'mtf' ? 'mtf' : tab === 'fan' ? 'rayFan' : 'abbe')
             }
-            className="ml-1.5 p-1 text-[var(--text-muted)] hover:text-[var(--accent-vermilion)]"
+            className="ml-1 shrink-0 p-1 text-[var(--text-muted)] hover:text-[var(--accent-vermilion)]"
             title={locale === 'zh' ? '查看当前图表原理' : 'Explain this diagnostic plate'}
           >
             <Info className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5 text-xs text-[var(--text-secondary)]">
+        <div className="flex shrink-0 items-center gap-2 text-xs text-[var(--text-secondary)]">
           {tab === 'abbe' && activeSurface ? (
-            <span className="hidden sm:inline">
-              {t.analysis.clickGlassHint} ({t.analysis.selectedSurface} #{selectedSurfaceIndex + 1})
+            <span
+              className="hidden whitespace-nowrap text-[11px] sm:inline"
+              title={t.analysis.clickGlassHint}
+            >
+              {locale === 'zh'
+                ? `点击节点替换面 #${selectedSurfaceIndex + 1}`
+                : `Click glass → #${selectedSurfaceIndex + 1}`}
             </span>
           ) : tab === 'mtf' ? (
-            <div className="flex items-center gap-2">
-              <span className="hidden text-[11px] text-[var(--text-muted)] sm:inline">
-                {locale === 'zh' ? '横轴上限' : 'Max Freq'}
-              </span>
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <div className="inline-flex border border-[var(--border-subtle)]">
                 {([50, 100, 200] as const).map((freq) => (
                   <button
                     key={freq}
                     type="button"
                     onClick={() => setMtfMaxFreq(freq)}
-                    className={`font-mono-num px-2 py-0.5 text-[11px] ${
+                    className={`font-mono-num px-1.5 py-0.5 text-[11px] ${
                       mtfMaxFreq === freq
                         ? 'bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-ink)]'
                         : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {freq} lp/mm
+                    {freq}
                   </button>
                 ))}
               </div>
+              <span className="font-mono-num text-[10.5px] text-[var(--text-muted)]">lp/mm</span>
             </div>
           ) : (
             <>
@@ -131,7 +134,7 @@ export function AnalysisDock({
                       key={`${deg}-${idx}`}
                       type="button"
                       onClick={() => setFieldIdx(idx)}
-                      className={`font-mono-num inline-flex items-center gap-1.5 px-2 py-0.5 text-[11px] ${
+                      className={`font-mono-num inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 text-[11px] ${
                         activeFieldIndex === idx
                           ? 'bg-[var(--accent-primary)] font-semibold text-[var(--accent-primary-ink)]'
                           : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -141,22 +144,28 @@ export function AnalysisDock({
                         className="inline-block h-2 w-2 shrink-0"
                         style={{ backgroundColor: getFieldColor(idx, isDark) }}
                       />
-                      <span>{deg === 0 ? t.analysis.onAxis : `${deg > 0 ? '+' : ''}${deg}°`}</span>
+                      <span>{deg === 0 ? '0°' : `${deg > 0 ? '+' : ''}${deg}°`}</span>
                     </button>
                   ))}
                 </div>
               )}
-              <div className="hidden items-center gap-2.5 font-mono-num text-[11px] md:flex">
-                {WAVELENGTH_ORDER.filter((w) => activeWls.includes(w)).map((w) => (
-                  <span key={w} className="flex items-center gap-1">
+              {tab === 'fan' && (
+                <div className="hidden items-center gap-2 font-mono-num text-[11px] md:flex">
+                  {WAVELENGTH_ORDER.filter((w) => activeWls.includes(w)).map((w) => (
                     <span
-                      className="inline-block h-2 w-2 rounded-full"
-                      style={{ backgroundColor: isDark ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor }}
-                    />
-                    <span>{localizeWavelengthLabel(w, locale)}</span>
-                  </span>
-                ))}
-              </div>
+                      key={w}
+                      className="flex items-center gap-1 whitespace-nowrap"
+                      title={localizeWavelengthLabel(w, locale)}
+                    >
+                      <span
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: isDark ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor }}
+                      />
+                      <span>{locale === 'zh' ? (w === 'F' ? '蓝 F' : w === 'd' ? '黄 d' : '红 C') : w}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -270,7 +279,7 @@ function SpotDiagramView({
   const isDiffractionLimited = analysis.metrics.airyRadiusUm !== null && rms <= analysis.metrics.airyRadiusUm
 
   return (
-    <div className="flex h-full items-center gap-5">
+    <div className="flex h-full items-center gap-4">
       <div className="relative shrink-0">
         <svg
           width={svgSize}
@@ -325,16 +334,16 @@ function SpotDiagramView({
         </svg>
       </div>
 
-      <div className="flex flex-col justify-center gap-2 text-xs">
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-2 text-xs">
         {/* Explicit Wavelength Legend + Click-to-Filter Strip */}
         <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] pb-1.5">
-          <span className="text-[10.5px] font-medium text-[var(--text-muted)]">
+          <span className="text-[10.5px] font-medium whitespace-nowrap text-[var(--text-muted)]">
             {locale === 'zh' ? '点列波长：' : 'Wavelengths:'}
           </span>
           <button
             type="button"
             onClick={() => onWlFilterChange('all')}
-            className={`px-1.5 py-0.5 text-[10.5px] font-medium transition-colors ${
+            className={`px-1.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-colors ${
               wlFilter === 'all'
                 ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
                 : 'border border-[var(--border-subtle)] bg-[var(--bg-bench)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -345,12 +354,20 @@ function SpotDiagramView({
           {WAVELENGTH_ORDER.filter((w) => activeWls.includes(w)).map((w) => {
             const selected = wlFilter === w
             const col = isDark ? WAVELENGTHS[w].color : WAVELENGTHS[w].lightModeColor
+            const shortWl =
+              locale === 'zh'
+                ? w === 'F'
+                  ? '蓝 F'
+                  : w === 'd'
+                    ? '黄 d'
+                    : '红 C'
+                : `${w} ${Math.round(WAVELENGTHS[w].nm)}`
             return (
               <button
                 key={w}
                 type="button"
                 onClick={() => onWlFilterChange(selected ? 'all' : w)}
-                className={`font-mono-num inline-flex items-center gap-1 px-1.5 py-0.5 text-[10.5px] transition-colors ${
+                className={`font-mono-num inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 text-[10.5px] transition-colors ${
                   selected
                     ? 'border border-[var(--accent-vermilion)] bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-bench)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -362,65 +379,65 @@ function SpotDiagramView({
                 }
               >
                 <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
-                <span>{localizeWavelengthLabel(w, locale)}</span>
+                <span>{shortWl}</span>
               </button>
             )
           })}
           {analysis.metrics.airyRadiusUm !== null && (
-            <span className="inline-flex items-center gap-1 pl-1 text-[10.5px] text-[var(--accent-emerald)]">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap pl-1 text-[10.5px] text-[var(--accent-emerald)]">
               <span className="inline-block w-3 border-t border-dashed border-[var(--accent-emerald)]" />
               <span>{locale === 'zh' ? '艾里斑' : 'Airy'}</span>
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-4 gap-x-5 gap-y-1.5">
-          <div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-4">
+          <div className="min-w-0">
             <button
               type="button"
               onClick={() => onOpenConcept('rms')}
-              className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+              className="whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
             >
               {t.metrics.rms}
               {wlFilter !== 'all' ? ` (${wlFilter})` : ''}
             </button>
-            <div className="font-mono-num text-sm font-semibold text-[var(--text-primary)]">
+            <div className="font-mono-num whitespace-nowrap text-sm font-semibold text-[var(--text-primary)]">
               {rms < 1000 ? `${rms.toFixed(2)} µm` : `${(rms / 1000).toFixed(2)} mm`}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <button
               type="button"
               onClick={() => onOpenConcept('airy')}
-              className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+              className="whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
             >
               {t.metrics.airy}
             </button>
-            <div className="font-mono-num text-sm font-semibold text-[var(--accent-emerald)]">
+            <div className="font-mono-num whitespace-nowrap text-sm font-semibold text-[var(--accent-emerald)]">
               {analysis.metrics.airyRadiusUm !== null ? `${analysis.metrics.airyRadiusUm.toFixed(2)} µm` : '—'}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <button
               type="button"
               onClick={() => onOpenConcept('lca')}
-              className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+              className="whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
             >
               {t.metrics.lca}
             </button>
-            <div className="font-mono-num text-sm font-medium text-[var(--text-primary)]">
+            <div className="font-mono-num whitespace-nowrap text-sm font-medium text-[var(--text-primary)]">
               {analysis.metrics.lcaMm !== null ? `${analysis.metrics.lcaMm.toFixed(3)} mm` : '—'}
             </div>
           </div>
-          <div>
+          <div className="min-w-0">
             <button
               type="button"
               onClick={() => onOpenConcept('lsa')}
-              className="text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
+              className="whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
             >
               {t.metrics.lsa}
             </button>
-            <div className="font-mono-num text-sm font-medium text-[var(--text-primary)]">
+            <div className="font-mono-num whitespace-nowrap text-sm font-medium text-[var(--text-primary)]">
               {analysis.metrics.lsaMm !== null ? `${analysis.metrics.lsaMm.toFixed(3)} mm` : '—'}
             </div>
           </div>
@@ -433,17 +450,17 @@ function SpotDiagramView({
         )}
       </div>
 
-      <div className="hidden flex-1 flex-col justify-center border-l border-[var(--border-subtle)] pl-5 text-xs xl:flex">
-        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+      <div className="hidden w-[256px] shrink-0 flex-col justify-center border-l border-[var(--border-subtle)] pl-4 text-xs min-[1360px]:flex">
+        <div className="mb-2 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           {locale === 'zh' ? '光学像质基准对比' : 'Diffraction & Track Register'}
         </div>
         <div className="space-y-2">
           <div>
-            <div className="mb-1 flex justify-between text-[11px]">
-              <span className="text-[var(--text-secondary)]">
-                {locale === 'zh' ? 'RMS / 艾里斑比值' : 'RMS / Airy Ratio'}
+            <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+              <span className="whitespace-nowrap text-[var(--text-secondary)]">
+                {locale === 'zh' ? 'RMS / 艾里斑' : 'RMS / Airy'}
               </span>
-              <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+              <span className="font-mono-num whitespace-nowrap font-semibold text-[var(--text-primary)]">
                 {analysis.metrics.airyRadiusUm ? `${(rms / analysis.metrics.airyRadiusUm).toFixed(2)}×` : '—'}
               </span>
             </div>
@@ -457,20 +474,20 @@ function SpotDiagramView({
               />
             </div>
           </div>
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[var(--text-muted)]">
-              {locale === 'zh' ? '数值孔径 NA / 总长' : 'Numerical Aperture / Track'}
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="whitespace-nowrap text-[var(--text-muted)]">
+              {locale === 'zh' ? '数值孔径 / 总长' : 'NA / Track'}
             </span>
-            <span className="font-mono-num text-[var(--text-secondary)]">
-              NA {analysis.metrics.na !== null ? analysis.metrics.na.toFixed(3) : '—'} ·{' '}
+            <span className="font-mono-num whitespace-nowrap text-[var(--text-secondary)]">
+              {analysis.metrics.na !== null ? `NA ${analysis.metrics.na.toFixed(3)}` : 'NA —'} ·{' '}
               {analysis.metrics.totalTrackMm.toFixed(1)} mm
             </span>
           </div>
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[var(--text-muted)]">
-              {locale === 'zh' ? '最佳聚焦像距建议' : 'Optimal Focus Distance'}
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="whitespace-nowrap text-[var(--text-muted)]">
+              {locale === 'zh' ? '最佳像距建议' : 'Best Focus Dist'}
             </span>
-            <span className="font-mono-num font-semibold text-[var(--accent-vermilion)]">
+            <span className="font-mono-num whitespace-nowrap font-semibold text-[var(--accent-vermilion)]">
               {analysis.metrics.bestFocusThickness !== null
                 ? `${analysis.metrics.bestFocusThickness.toFixed(2)} mm`
                 : '—'}
@@ -534,7 +551,7 @@ function MtfView({
     <div className="flex h-full items-center gap-4">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="h-[152px] w-full max-w-[540px] shrink-0 border border-[var(--border-strong)] bg-[var(--bg-bench)]"
+        className="h-[152px] w-[52%] min-w-[280px] max-w-[460px] shrink-0 border border-[var(--border-strong)] bg-[var(--bg-bench)]"
       >
         {yTicks.map((yt) => (
           <g key={yt}>
@@ -640,8 +657,8 @@ function MtfView({
                 <span>{locale === 'zh' ? '衍射极限' : 'Diff. Limit'}</span>
               </span>
             </div>
-            <span className="font-mono-num text-[10.5px] text-[var(--text-muted)]">
-              ν_c ≈ {Math.round(mtf.cutoffLpMm)} lp/mm
+            <span className="font-mono-num whitespace-nowrap text-[10.5px] text-[var(--text-muted)]">
+              ν<sub>c</sub> ≈ {Math.round(mtf.cutoffLpMm)} lp/mm
             </span>
           </div>
 
@@ -649,19 +666,15 @@ function MtfView({
             <table className="w-full text-left text-[11px]">
               <thead>
                 <tr className="text-[10px] text-[var(--text-muted)]">
-                  <th className="py-0.5 font-medium">{locale === 'zh' ? '视场' : 'Field'}</th>
-                  <th className="py-0.5 font-medium">
-                    {locale === 'zh' ? '30 lp/mm（子午 / 弧矢）' : '@ 30 lp/mm (T / S)'}
-                  </th>
-                  <th className="py-0.5 font-medium">
-                    {locale === 'zh' ? '50 lp/mm（子午 / 弧矢）' : '@ 50 lp/mm (T / S)'}
-                  </th>
+                  <th className="whitespace-nowrap py-0.5 pr-3 font-medium">{locale === 'zh' ? '视场' : 'Field'}</th>
+                  <th className="whitespace-nowrap py-0.5 pr-3 font-medium">30 lp/mm (T/S)</th>
+                  <th className="whitespace-nowrap py-0.5 font-medium">50 lp/mm (T/S)</th>
                 </tr>
               </thead>
               <tbody className="font-mono-num">
                 {mtf.fields.map((fc) => (
                   <tr key={fc.fieldIndex} className="border-t border-[var(--border-subtle)]/60">
-                    <td className="py-0.5">
+                    <td className="whitespace-nowrap py-0.5 pr-3">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                         <span
                           className="inline-block h-2 w-2 shrink-0"
@@ -672,12 +685,12 @@ function MtfView({
                           : `${fc.fieldAngleDeg > 0 ? '+' : ''}${fc.fieldAngleDeg}°`}
                       </span>
                     </td>
-                    <td className="py-0.5 text-[var(--text-primary)]">
+                    <td className="whitespace-nowrap py-0.5 pr-3 text-[var(--text-primary)]">
                       {fc.mtf30T !== null && fc.mtf30S !== null
                         ? `${Math.round(fc.mtf30T * 100)}% / ${Math.round(fc.mtf30S * 100)}%`
                         : '—'}
                     </td>
-                    <td className="py-0.5 text-[var(--text-secondary)]">
+                    <td className="whitespace-nowrap py-0.5 text-[var(--text-secondary)]">
                       {fc.mtf50T !== null && fc.mtf50S !== null
                         ? `${Math.round(fc.mtf50T * 100)}% / ${Math.round(fc.mtf50S * 100)}%`
                         : '—'}
@@ -888,13 +901,14 @@ function AbbeMapView({
           </g>
         ))}
 
-        <text x={xOf(82)} y={padT + 10} fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
+        <text x={padL + 8} y={padT + 11} fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
           {locale === 'zh' ? '冕牌 / 萤石 ED' : 'CROWN / ED'}
         </text>
-        <text x={xOf(36)} y={padT + 10} fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
+        <text x={width - padR - 8} y={padT + 11} textAnchor="end" fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
           {locale === 'zh' ? '火石玻璃' : 'FLINT'}
         </text>
 
+        {/* Pass 1: Glass Scatter Nodes */}
         {glasses.map((g) => {
           const cx = xOf(g.vd)
           const cy = yOf(g.nd)
@@ -938,21 +952,64 @@ function AbbeMapView({
                 stroke={isDark ? '#141412' : '#F5F2EB'}
                 strokeWidth={1.1}
               />
-              {(isActive || isUsed || hovered === g.id || g.id === 'N-BK7' || g.id === 'N-SF5' || g.id === 'CAF2') && (
-                <text
-                  x={cx + 7}
-                  y={cy + 3}
-                  fontSize="9"
-                  fontWeight={isActive ? 700 : 500}
-                  fontFamily="JetBrains Mono, monospace"
-                  fill={isActive ? (isDark ? '#EFECE4' : '#171A1C') : isDark ? '#B4AFA3' : '#484F56'}
-                >
-                  {localizeMaterialName(g.id, locale)}
-                </text>
-              )}
             </g>
           )
         })}
+
+        {/* Pass 2: Top-Layer Labels with Subtle Pill Backing to Prevent Dot Overlap */}
+        {glasses
+          .filter((g) => g.id === activeGlassId || usedIds.has(g.id) || hovered === g.id || g.id === 'N-BK7' || g.id === 'N-SF5' || g.id === 'CAF2')
+          .sort((a, b) => {
+            const rank = (id: string) => (id === hovered ? 3 : id === activeGlassId ? 2 : usedIds.has(id) ? 1 : 0)
+            return rank(a.id) - rank(b.id)
+          })
+          .map((g) => {
+            const cx = xOf(g.vd)
+            const cy = yOf(g.nd)
+            const isActive = g.id === activeGlassId
+            const isHovered = hovered === g.id
+            const labelText = localizeMaterialName(g.id, locale)
+            const alignLeft = cx > width - 110 || g.id === 'N-BK7'
+            const dy = g.id === 'N-BK7' ? -9 : cy < padT + 20 ? 12 : -8
+            const pillW = Math.max(30, labelText.length * 6.2 + 8)
+            const pillH = 13
+            const lx = alignLeft ? Math.max(padL + 2, cx - pillW - 6) : Math.min(width - padR - pillW - 2, cx + 7)
+            const ly = Math.max(padT + 2, Math.min(height - padB - pillH - 2, cy + dy - pillH / 2))
+            const highlighted = isActive || isHovered
+            return (
+              <g key={`lbl-${g.id}`} className="pointer-events-none">
+                <rect
+                  x={lx}
+                  y={ly}
+                  width={pillW}
+                  height={pillH}
+                  rx={1.5}
+                  fill={isDark ? 'rgba(20, 20, 18, 0.88)' : 'rgba(245, 242, 235, 0.92)'}
+                  stroke={
+                    highlighted
+                      ? isDark
+                        ? '#E06149'
+                        : '#C2412D'
+                      : isDark
+                        ? 'rgba(130, 125, 114, 0.35)'
+                        : 'rgba(122, 112, 92, 0.35)'
+                  }
+                  strokeWidth={highlighted ? 1 : 0.7}
+                />
+                <text
+                  x={lx + pillW / 2}
+                  y={ly + 9.5}
+                  textAnchor="middle"
+                  fontSize="8.5"
+                  fontWeight={highlighted ? 700 : 500}
+                  fontFamily="JetBrains Mono, monospace"
+                  fill={highlighted ? (isDark ? '#EFECE4' : '#171A1C') : isDark ? '#B4AFA3' : '#484F56'}
+                >
+                  {labelText}
+                </text>
+              </g>
+            )
+          })}
       </svg>
 
       <div className="hidden w-48 shrink-0 flex-col justify-center text-xs lg:flex">
@@ -962,7 +1019,7 @@ function AbbeMapView({
               {localizeMaterialName(hoveredEntry.id, locale)}
             </div>
             <div className="font-mono-num mt-1 text-[11px] font-medium text-[var(--accent-vermilion)]">
-              n_d = {hoveredEntry.nd.toFixed(5)} · V_d = {hoveredEntry.vd.toFixed(2)}
+              n<sub>d</sub> = {hoveredEntry.nd.toFixed(5)} · V<sub>d</sub> = {hoveredEntry.vd.toFixed(2)}
             </div>
             <p className="mt-1 text-[11px] leading-snug text-[var(--text-secondary)]">
               {locale === 'zh' ? hoveredEntry.descriptionZh : hoveredEntry.description}
@@ -970,9 +1027,17 @@ function AbbeMapView({
           </>
         ) : (
           <div className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-            {locale === 'zh'
-              ? `将鼠标悬停在肖特阿贝玻璃图上的任意节点可查看折射率 n_d 与阿贝数 V_d；点击节点即可直接分配给表面 #${selectedSurfaceIndex + 1}。`
-              : `Hover a glass on the Schott-style Abbe diagram to inspect n_d & V_d. Click any point to assign directly to Surface #${selectedSurfaceIndex + 1}.`}
+            {locale === 'zh' ? (
+              <>
+                将鼠标悬停在肖特阿贝玻璃图上的任意节点可查看折射率 n<sub>d</sub> 与阿贝数 V<sub>d</sub>
+                ；点击节点即可直接分配给表面 #{selectedSurfaceIndex + 1}。
+              </>
+            ) : (
+              <>
+                Hover a glass on the Schott-style Abbe diagram to inspect n<sub>d</sub> &amp; V<sub>d</sub>. Click any
+                point to assign directly to Surface #{selectedSurfaceIndex + 1}.
+              </>
+            )}
           </div>
         )}
       </div>

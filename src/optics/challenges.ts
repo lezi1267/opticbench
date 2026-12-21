@@ -35,6 +35,11 @@ function fmt(v: number | null, digits = 2, unit = ''): string {
   return `${v.toFixed(digits)}${unit}`
 }
 
+function fmtRms(rmsUm: number | null, digits = 1): string {
+  if (rmsUm === null || !Number.isFinite(rmsUm)) return '—'
+  return rmsUm >= 1000 ? `${(rmsUm / 1000).toFixed(2)} mm` : `${rmsUm.toFixed(digits)} µm`
+}
+
 export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
   {
     id: 'lab-1-focus-finder',
@@ -51,11 +56,11 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
     conceptZh: '磨镜者公式与后截距（BFL）',
     hints: [
       'Lower curvature radii (stronger curve) shorten EFFL; larger radii lengthen EFFL.',
-      'Use "Auto-Focus" or adjust Surface 2 thickness to match BFL so rays converge on the image plane.'
+      'Click Surface #2 in the Lens Data Editor, then adjust Image Dist or click "Auto-Focus" next to it so rays focus cleanly on IMG.'
     ],
     hintsZh: [
       '减小曲率半径（镜面更弯）会缩短焦距，增大半径会拉长焦距。',
-      '调整表面 2 的厚度（像距）或点击“自动对焦”，让像面落到最佳焦点处。'
+      '在右侧表格点击「面 2」，调节「像面距离」或点击像面距离旁的「自动对焦」，让像面落到最佳焦点处。'
     ],
     targetEffl: 100,
     starter: {
@@ -109,11 +114,11 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
       },
       {
         id: 'rms',
-        label: 'RMS Spot Radius',
-        labelZh: 'RMS 弥散斑半径',
+        label: 'RMS Spot',
+        labelZh: 'RMS 光斑',
         evaluate: (m) => ({
           passed: m.rmsSpotUm < 90,
-          currentText: fmt(m.rmsSpotUm, 1, ' µm'),
+          currentText: fmtRms(m.rmsSpotUm, 1),
           targetText: '< 90 µm'
         })
       },
@@ -206,7 +211,7 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
         labelZh: '单色 RMS 光斑',
         evaluate: (m) => ({
           passed: m.rmsSpotUm < 50,
-          currentText: fmt(m.rmsSpotUm, 1, ' µm'),
+          currentText: fmtRms(m.rmsSpotUm, 1),
           targetText: '< 50 µm'
         })
       },
@@ -320,7 +325,7 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
         labelZh: '复色 RMS 光斑',
         evaluate: (m) => ({
           passed: m.rmsSpotUm < 35,
-          currentText: fmt(m.rmsSpotUm, 1, ' µm'),
+          currentText: fmtRms(m.rmsSpotUm, 1),
           targetText: '< 35 µm'
         })
       }
@@ -414,7 +419,7 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
         labelZh: '锐利焦点 RMS 光斑',
         evaluate: (m) => ({
           passed: m.rmsSpotUm < 8,
-          currentText: fmt(m.rmsSpotUm, 2, ' µm'),
+          currentText: fmtRms(m.rmsSpotUm, 2),
           targetText: '< 8.0 µm'
         })
       }
@@ -488,7 +493,7 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
         labelZh: '理想星点 RMS',
         evaluate: (m) => ({
           passed: m.rmsSpotUm < 1.0,
-          currentText: fmt(m.rmsSpotUm, 3, ' µm'),
+          currentText: fmtRms(m.rmsSpotUm, 3),
           targetText: '< 1.0 µm'
         })
       },
@@ -602,7 +607,7 @@ export const OPTICAL_CHALLENGES: OpticalChallenge[] = [
         labelZh: '复色 RMS 光斑',
         evaluate: (m) => ({
           passed: m.rmsSpotUm < 14,
-          currentText: fmt(m.rmsSpotUm, 1, ' µm'),
+          currentText: fmtRms(m.rmsSpotUm, 1),
           targetText: '< 14.0 µm'
         })
       }

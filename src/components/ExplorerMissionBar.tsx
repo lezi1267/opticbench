@@ -107,7 +107,7 @@ export function ExplorerMissionBar({
       short: 'Focus Sunlight',
       shortZh: '放大镜聚光',
       instruction: 'Load the Magnifying Glass, then move the Screen (or click Auto-Focus) until sunlight gathers to a sharp dot!',
-      instructionZh: '打开「放大镜聚光」，拖动右侧「屏幕位置」（或点自动对齐）把平行太阳光聚成一个最亮小点！',
+      instructionZh: '打开「放大镜聚光」，拖动右侧「屏幕位置」（或点「自动对焦」）把平行太阳光聚成一个最亮小点！',
       actionLabel: 'Open Magnifying Glass',
       actionLabelZh: '打开放大镜实验',
       conceptId: 'effl',

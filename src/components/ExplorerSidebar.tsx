@@ -128,7 +128,7 @@ function getPhysicsStory(
           ? 'Screen Is Too Far (Rays Crossed Early)'
           : 'Screen Is Too Close (Rays Still Converging)',
       body: isZh
-        ? `把下方「屏幕位置」${inFront ? '往左移近' : '往右移远'}约 ${Math.abs(diff).toFixed(1)} mm（或点「自动找最清晰点」），就能看到光斑瞬间收成一个发亮小点！`
+        ? `把下方「屏幕位置」${inFront ? '往左移近' : '往右移远'}约 ${Math.abs(diff).toFixed(1)} mm（或点「自动对焦」），就能看到光斑瞬间收成一个发亮小点！`
         : `Slide Screen Position ${inFront ? 'closer by' : 'farther by'} ~${Math.abs(diff).toFixed(1)} mm (or click Auto-Focus) to catch the sharpest bright dot!`,
       tone: 'amber'
     }
@@ -157,8 +157,8 @@ function getPhysicsStory(
   return {
     headline: isZh ? '光线正在折射汇聚' : 'Light Is Bending to a Focus',
     body: isZh
-      ? '试着拖动下方「镜片弯度」、更换镜片材质，或点击「一键消模糊」看看光学优化如何把光斑收紧！'
-      : 'Try dragging the Lens Curve slider, swapping glass materials, or clicking Magic Sharpen to tighten the focus spot!',
+      ? '试着拖动下方「镜片弯度」、更换镜片材质，或点击「一键变清晰」看看光学优化如何把光斑收紧！'
+      : 'Try dragging the Lens Curve slider, swapping glass materials, or clicking Auto-Sharpen to tighten the focus spot!',
     tone: 'navy'
   }
 }
@@ -553,7 +553,7 @@ export function ExplorerSidebar({
                   className="flex flex-1 items-center justify-center gap-1 border border-[var(--accent-primary)] bg-[var(--bg-panel)] py-1 text-[11px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-primary)] hover:text-[var(--accent-primary-ink)]"
                 >
                   <Focus className="h-3 w-3" />
-                  <span>{isZh ? '自动对齐最清晰点' : 'Snap to Sharpest Focus'}</span>
+                  <span>{isZh ? '自动对焦' : 'Auto-Focus'}</span>
                 </button>
                 <button
                   type="button"
@@ -561,7 +561,7 @@ export function ExplorerSidebar({
                   className="flex items-center justify-center gap-1 bg-[var(--accent-vermilion)] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[var(--accent-vermilion-hover)]"
                 >
                   <Sparkles className="h-3 w-3" />
-                  <span>{isZh ? '消除模糊' : 'Sharpen'}</span>
+                  <span>{isZh ? '一键变清晰' : 'Auto-Sharpen'}</span>
                 </button>
               </div>
             </div>

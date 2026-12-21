@@ -86,8 +86,8 @@ export function ShareExportModal({
       if (!parsed || !Array.isArray(parsed.surfaces) || !parsed.source) {
         throw new Error(
           locale === 'zh'
-            ? '无效的 OpticBench 光学处方 JSON 格式。'
-            : 'Invalid OpticBench prescription JSON structure.'
+            ? '无效的 OpticBench 设计文件 JSON 格式。'
+            : 'Invalid OpticBench design JSON structure.'
         )
       }
       onImportPrescription(parsed)

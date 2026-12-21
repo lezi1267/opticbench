@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { BookOpen, Lightbulb, Sparkles, X } from 'lucide-react'
 import { Locale } from '../i18n'
 import { ConceptId, GLOSSARY_ORDER, OPTICAL_CONCEPTS } from '../optics/glossary'
@@ -9,6 +10,15 @@ interface ConceptPopoverProps {
 }
 
 export function ConceptPopover({ activeConcept, onSelectConcept, locale }: ConceptPopoverProps) {
+  useEffect(() => {
+    if (!activeConcept) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onSelectConcept(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeConcept, onSelectConcept])
+
   if (!activeConcept) return null
   const concept = OPTICAL_CONCEPTS[activeConcept]
   if (!concept) return null
@@ -19,7 +29,7 @@ export function ConceptPopover({ activeConcept, onSelectConcept, locale }: Conce
     <div
       role="dialog"
       aria-label={isZh ? concept.termZh : concept.term}
-      className="fixed bottom-4 right-4 z-50 w-[min(92vw,420px)] border border-[var(--border-strong)] bg-[var(--bg-panel)] p-4 animate-reveal"
+      className="fixed bottom-4 left-4 z-50 max-h-[calc(100vh-5rem)] w-[min(92vw,420px)] overflow-y-auto border border-[var(--border-strong)] bg-[var(--bg-panel)] p-4 animate-reveal lg:left-[66px]"
       style={{ boxShadow: 'var(--shadow-popover)' }}
     >
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-2.5">
@@ -72,7 +82,7 @@ export function ConceptPopover({ activeConcept, onSelectConcept, locale }: Conce
         <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           {isZh ? '光学基础概念索引' : 'Optical Concepts Index'}
         </div>
-        <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+        <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto pb-1">
           {GLOSSARY_ORDER.map((id) => {
             const c = OPTICAL_CONCEPTS[id]
             const active = id === activeConcept
