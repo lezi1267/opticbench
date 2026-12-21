@@ -856,3 +856,50 @@ export function computePostScreenRayEnd(
     y: originY + tMax * dirY
   }
 }
+
+export interface DragImageThicknessParams {
+  targetZ: number
+  lastSurfaceZ: number
+  currentThickness: number
+  isMirrorSpace: boolean
+  bestFocusThickness?: number | null
+  snapToleranceMm?: number
+}
+
+/**
+ * Convert a dragged image-plane world Z coordinate into a physically clamped last-surface thickness.
+ * Preserves propagation space sign (refractive forward [5..400] mm vs reflective backward [-400..-5] mm),
+ * and optionally snaps magnetically onto `bestFocusThickness` within `snapToleranceMm`.
+ */
+export function computeDraggedImageThickness(
+  params: DragImageThicknessParams
+): { thickness: number; snappedToFocus: boolean } | null {
+  const { targetZ, lastSurfaceZ, currentThickness, isMirrorSpace, bestFocusThickness, snapToleranceMm = 0 } = params
+  if (!Number.isFinite(targetZ) || !Number.isFinite(lastSurfaceZ) || !Number.isFinite(currentThickness)) {
+    return null
+  }
+
+  const reflective = isMirrorSpace || currentThickness < 0
+  const minT = reflective ? -400 : 5
+  const maxT = reflective ? -5 : 400
+
+  let clamped = Math.max(minT, Math.min(maxT, targetZ - lastSurfaceZ))
+  let snappedToFocus = false
+
+  if (
+    snapToleranceMm > 0 &&
+    bestFocusThickness != null &&
+    Number.isFinite(bestFocusThickness) &&
+    bestFocusThickness >= minT &&
+    bestFocusThickness <= maxT &&
+    Math.abs(clamped - bestFocusThickness) <= snapToleranceMm
+  ) {
+    clamped = bestFocusThickness
+    snappedToFocus = true
+  }
+
+  return {
+    thickness: Number(clamped.toFixed(2)),
+    snappedToFocus
+  }
+}

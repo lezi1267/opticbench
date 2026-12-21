@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, us
 import { AlertTriangle, Crosshair, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { COPY, Locale, localizeMaterialName, localizeSurfaceLabel, localizeWavelengthLabel } from '../i18n'
 import { getGlassEntry, isGlassMedium } from '../optics/glasses'
-import { auditLensGeometry, computePostScreenRayEnd, surfaceSag } from '../optics/raytracer'
+import { auditLensGeometry, computeDraggedImageThickness, computePostScreenRayEnd, surfaceSag } from '../optics/raytracer'
 import { OpticalPrescription, SystemAnalysis, WAVELENGTHS, WAVELENGTH_ORDER, getFieldColor } from '../optics/types'
 
 export interface OpticalCanvasHandle {
@@ -19,6 +19,7 @@ interface OpticalCanvasProps {
   onToggleGhost: () => void
   showPostScreenRays?: boolean
   onTogglePostScreenRays?: () => void
+  onChangeImageDistance?: (nextThickness: number) => void
   selectedSurfaceIndex: number
   onSelectSurface: (index: number) => void
   onUserZoomFocus?: () => void
@@ -82,6 +83,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     onToggleGhost,
     showPostScreenRays: showPostScreenRaysProp,
     onTogglePostScreenRays,
+    onChangeImageDistance,
     selectedSurfaceIndex,
     onSelectSurface,
     onUserZoomFocus,
@@ -98,6 +100,9 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
   const [userManipulated, setUserManipulated] = useState(false)
   const [cursorMm, setCursorMm] = useState<{ z: number; y: number } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [isHoveringImgPlane, setIsHoveringImgPlane] = useState(false)
+  const [isDraggingImgPlane, setIsDraggingImgPlane] = useState(false)
+  const [snappedToFocus, setSnappedToFocus] = useState(false)
   const [rayColorPref, setRayColorPref] = useState<'auto' | 'field' | 'wavelength'>('auto')
   const [internalPostScreenRays, setInternalPostScreenRays] = useState(true)
   const showPostScreenRays = showPostScreenRaysProp ?? internalPostScreenRays
@@ -106,6 +111,29 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     else setInternalPostScreenRays((v) => !v)
   }
   const dragStartRef = useRef<{ x: number; y: number; cam: Camera } | null>(null)
+  const imgDragRef = useRef<{
+    cam: Camera
+    lastSurfaceZ: number
+    currentThickness: number
+    isMirrorSpace: boolean
+    grabOffsetZ: number
+  } | null>(null)
+
+  const canDragImagePlane = Boolean(onChangeImageDistance) && prescription.surfaces.length > 0
+
+  const imgHalfH = useMemo(() => {
+    const imgZ = analysis.metrics.imagePlaneZ
+    let maxImgHitY = Math.max(12, prescription.source.entrancePupilDiameter * 0.65)
+    for (const ray of analysis.rays2D) {
+      if (ray.status === 'ok' && ray.points.length > 0) {
+        const last = ray.points[ray.points.length - 1]
+        if (Math.abs(last.z - imgZ) < 1e-3 && Number.isFinite(last.y)) {
+          maxImgHitY = Math.max(maxImgHitY, Math.abs(last.y) + 4)
+        }
+      }
+    }
+    return Math.min(240, maxImgHitY)
+  }, [analysis.metrics.imagePlaneZ, analysis.rays2D, prescription.source.entrancePupilDiameter])
 
   const t = COPY[locale]
   const geomAudit = useMemo(() => auditLensGeometry(prescription.surfaces), [prescription.surfaces])
@@ -464,34 +492,103 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       }
     })
 
-    // 6. Image Plane Sensor Line (auto-expands to cover all off-axis field image heights!) + Paraxial Focus Caret
+    // 6. Image Plane Sensor Line (auto-expands to cover all off-axis field image heights & supports live drag-to-focus!) + Paraxial Focus Caret
     const imgZ = analysis.metrics.imagePlaneZ
-    let maxImgHitY = Math.max(12, prescription.source.entrancePupilDiameter * 0.65)
-    for (const ray of analysis.rays2D) {
-      if (ray.status === 'ok' && ray.points.length > 0) {
-        const last = ray.points[ray.points.length - 1]
-        if (Math.abs(last.z - imgZ) < 1e-3 && Number.isFinite(last.y)) {
-          maxImgHitY = Math.max(maxImgHitY, Math.abs(last.y) + 4)
-        }
-      }
-    }
-    const imgHalfH = Math.min(240, maxImgHitY)
     const imgTop = worldToScreen(imgZ, imgHalfH)
     const imgBot = worldToScreen(imgZ, -imgHalfH)
+    const imgLabelY = Math.max(58, imgTop.sy - 8)
+    const imgInteractive = isHoveringImgPlane || isDraggingImgPlane
+    const imgAccent =
+      isDraggingImgPlane && snappedToFocus
+        ? isDark
+          ? '#4EA87D'
+          : '#1E6B4B'
+        : isDark
+          ? '#E2A028'
+          : '#C2412D'
 
     ctx.save()
-    ctx.strokeStyle = isDark ? '#EFECE4' : '#171A1C'
-    ctx.lineWidth = 1.8
+    if (imgInteractive) {
+      ctx.strokeStyle =
+        isDraggingImgPlane && snappedToFocus
+          ? isDark
+            ? 'rgba(78, 168, 125, 0.28)'
+            : 'rgba(30, 107, 75, 0.22)'
+          : isDark
+            ? 'rgba(226, 160, 40, 0.25)'
+            : 'rgba(194, 65, 45, 0.2)'
+      ctx.lineWidth = 7
+      ctx.beginPath()
+      ctx.moveTo(imgTop.sx, imgTop.sy)
+      ctx.lineTo(imgBot.sx, imgBot.sy)
+      ctx.stroke()
+    }
+
+    ctx.strokeStyle = imgInteractive ? imgAccent : isDark ? '#EFECE4' : '#171A1C'
+    ctx.lineWidth = imgInteractive ? 2.4 : 1.8
     ctx.beginPath()
     ctx.moveTo(imgTop.sx, imgTop.sy)
     ctx.lineTo(imgBot.sx, imgBot.sy)
     ctx.stroke()
 
-    ctx.fillStyle = isDark ? '#B4AFA3' : '#171A1C'
     ctx.font = '600 10px "JetBrains Mono", monospace'
     ctx.textAlign = 'center'
-    const imgLabelY = Math.max(58, imgTop.sy - 8)
-    ctx.fillText(imagePlaneLabel, imgTop.sx, imgLabelY)
+    const labelDisplay = canDragImagePlane ? `◂ ${imagePlaneLabel} ▸` : imagePlaneLabel
+    const labelW = ctx.measureText(labelDisplay).width + 10
+    const labelH = 15
+    const pillX = imgTop.sx - labelW / 2
+    const pillY = imgLabelY - 11
+
+    if (canDragImagePlane) {
+      ctx.fillStyle = imgInteractive
+        ? imgAccent
+        : isDark
+          ? 'rgba(31, 30, 27, 0.92)'
+          : 'rgba(250, 248, 243, 0.94)'
+      ctx.strokeStyle = imgInteractive ? imgAccent : isDark ? '#47443C' : '#B4AB98'
+      ctx.lineWidth = 1
+      ctx.fillRect(pillX, pillY, labelW, labelH)
+      ctx.strokeRect(pillX, pillY, labelW, labelH)
+      ctx.fillStyle = imgInteractive
+        ? isDark && !(isDraggingImgPlane && snappedToFocus)
+          ? '#141412'
+          : '#FFFFFF'
+        : isDark
+          ? '#EFECE4'
+          : '#171A1C'
+      ctx.fillText(labelDisplay, imgTop.sx, imgLabelY)
+    } else {
+      ctx.fillStyle = isDark ? '#B4AFA3' : '#171A1C'
+      ctx.fillText(imagePlaneLabel, imgTop.sx, imgLabelY)
+    }
+
+    // Live Vernier Readout Pill while actively dragging the screen
+    if (isDraggingImgPlane && prescription.surfaces.length > 0) {
+      const lastThickness = prescription.surfaces[prescription.surfaces.length - 1].thickness
+      const rms = analysis.metrics.rmsSpotUm
+      const rmsText = rms < 1000 ? `${rms.toFixed(1)} µm` : `${(rms / 1000).toFixed(2)} mm`
+      const badgeText = snappedToFocus
+        ? locale === 'zh'
+          ? `✓ 最佳焦点 · ${lastThickness.toFixed(2)} mm · ${rmsText}`
+          : `✓ Best Focus · ${lastThickness.toFixed(2)} mm · ${rmsText}`
+        : locale === 'zh'
+          ? `像距 ${lastThickness.toFixed(1)} mm · 光斑 ${rmsText}`
+          : `d = ${lastThickness.toFixed(1)} mm · RMS ${rmsText}`
+      ctx.font = '600 10.5px "JetBrains Mono", monospace'
+      const bw = ctx.measureText(badgeText).width + 14
+      const bh = 20
+      const preferRight = imgTop.sx + 10 + bw < size.width - 12
+      const bx = preferRight ? imgTop.sx + 10 : Math.max(12, imgTop.sx - 10 - bw)
+      const by = Math.max(56, Math.min(size.height - 40, imgBot.sy - bh))
+      ctx.fillStyle = isDark ? 'rgba(20, 20, 18, 0.94)' : 'rgba(250, 248, 243, 0.96)'
+      ctx.strokeStyle = imgAccent
+      ctx.lineWidth = 1.2
+      ctx.fillRect(bx, by, bw, bh)
+      ctx.strokeRect(bx, by, bw, bh)
+      ctx.fillStyle = snappedToFocus ? imgAccent : isDark ? '#EFECE4' : '#171A1C'
+      ctx.textAlign = 'left'
+      ctx.fillText(badgeText, bx + 7, by + 13.5)
+    }
 
     if (analysis.metrics.paraxialFocusZ !== null) {
       const fPt = worldToScreen(analysis.metrics.paraxialFocusZ, 0)
@@ -502,6 +599,11 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       ctx.lineTo(fPt.sx + 4.5, fPt.sy + 11)
       ctx.closePath()
       ctx.fill()
+      if (imgInteractive) {
+        ctx.font = '700 9px "JetBrains Mono", monospace'
+        ctx.textAlign = 'center'
+        ctx.fillText("F'", fPt.sx, fPt.sy + 21)
+      }
     }
     ctx.restore()
 
@@ -709,9 +811,28 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     imagePlaneLabel,
     effectiveRayColorMode,
     showPostScreenRays,
+    canDragImagePlane,
+    imgHalfH,
+    isHoveringImgPlane,
+    isDraggingImgPlane,
+    snappedToFocus,
     worldToScreen,
     screenToWorld
   ])
+
+  const isPointOnImagePlane = useCallback(
+    (mx: number, my: number): boolean => {
+      if (!canDragImagePlane) return false
+      const imgZ = analysis.metrics.imagePlaneZ
+      const imgTop = worldToScreen(imgZ, imgHalfH)
+      const imgBot = worldToScreen(imgZ, -imgHalfH)
+      const imgLabelY = Math.max(58, imgTop.sy - 8)
+      const onLine = Math.abs(mx - imgTop.sx) <= 11 && my >= imgLabelY - 14 && my <= imgBot.sy + 14
+      const onPill = Math.abs(mx - imgTop.sx) <= 32 && my >= imgLabelY - 14 && my <= imgLabelY + 6
+      return onLine || onPill
+    },
+    [canDragImagePlane, analysis.metrics.imagePlaneZ, imgHalfH, worldToScreen]
+  )
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault()
@@ -727,16 +848,65 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     setUserManipulated(true)
   }
 
-  const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const mx = e.clientX - rect.left
+    const my = e.clientY - rect.top
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      // Ignore synthetic pointer events without active pointerId
+    }
+
+    if (isPointOnImagePlane(mx, my) && prescription.surfaces.length > 0) {
+      const lastIdx = prescription.surfaces.length - 1
+      const lastSurf = prescription.surfaces[lastIdx]
+      const pointerWorld = screenToWorld(mx, my)
+      setUserManipulated(true)
+      setIsDraggingImgPlane(true)
+      setIsHoveringImgPlane(true)
+      setSnappedToFocus(false)
+      imgDragRef.current = {
+        cam: camera,
+        lastSurfaceZ: analysis.surfaceZ[lastIdx] ?? 0,
+        currentThickness: lastSurf.thickness,
+        isMirrorSpace: lastSurf.material === 'MIRROR' || lastSurf.thickness < 0,
+        grabOffsetZ: pointerWorld.z - analysis.metrics.imagePlaneZ
+      }
+      return
+    }
+
     setIsDragging(true)
     dragStartRef.current = { x: e.clientX, y: e.clientY, cam: camera }
   }
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect()
     const mx = e.clientX - rect.left
     const my = e.clientY - rect.top
     setCursorMm(screenToWorld(mx, my))
+
+    if (isDraggingImgPlane && imgDragRef.current && onChangeImageDistance) {
+      const drag = imgDragRef.current
+      const worldZ = drag.cam.centerZ + (mx - size.width / 2) / drag.cam.pxPerMm
+      const targetZ = worldZ - drag.grabOffsetZ
+      const snapTol = e.altKey ? 0 : Math.min(0.85, 5 / drag.cam.pxPerMm)
+      const res = computeDraggedImageThickness({
+        targetZ,
+        lastSurfaceZ: drag.lastSurfaceZ,
+        currentThickness: drag.currentThickness,
+        isMirrorSpace: drag.isMirrorSpace,
+        bestFocusThickness: analysis.metrics.bestFocusThickness,
+        snapToleranceMm: snapTol
+      })
+      if (res) {
+        setSnappedToFocus(res.snappedToFocus)
+        onChangeImageDistance(res.thickness)
+      }
+      return
+    }
 
     if (isDragging && dragStartRef.current) {
       const dx = e.clientX - dragStartRef.current.x
@@ -748,10 +918,28 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         pxPerMm: startCam.pxPerMm
       })
       setUserManipulated(true)
+      return
     }
+
+    setIsHoveringImgPlane(isPointOnImagePlane(mx, my))
   }
 
-  const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId)
+      }
+    } catch {
+      // Ignore synthetic events
+    }
+
+    if (isDraggingImgPlane) {
+      setIsDraggingImgPlane(false)
+      setSnappedToFocus(false)
+      imgDragRef.current = null
+      return
+    }
+
     if (dragStartRef.current) {
       const moved = Math.hypot(e.clientX - dragStartRef.current.x, e.clientY - dragStartRef.current.y)
       if (moved < 4) {
@@ -780,15 +968,29 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     >
       <canvas
         ref={canvasRef}
-        className={`block h-full w-full ${isDragging ? 'cursor-grabbing' : 'cursor-crosshair'}`}
+        className={`block h-full w-full touch-none ${
+          isDraggingImgPlane || isHoveringImgPlane
+            ? 'cursor-ew-resize'
+            : isDragging
+              ? 'cursor-grabbing'
+              : 'cursor-crosshair'
+        }`}
         onWheel={handleWheel}
-        onMouseDown={handleMouseDown}
-        onMouseMove={handleMouseMove}
-        onMouseUp={handleMouseUp}
-        onMouseLeave={() => {
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={() => {
           setIsDragging(false)
+          setIsDraggingImgPlane(false)
+          setSnappedToFocus(false)
           dragStartRef.current = null
-          setCursorMm(null)
+          imgDragRef.current = null
+        }}
+        onPointerLeave={() => {
+          if (!isDragging && !isDraggingImgPlane) {
+            setIsHoveringImgPlane(false)
+            setCursorMm(null)
+          }
         }}
       />
 

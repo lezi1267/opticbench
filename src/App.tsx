@@ -473,6 +473,26 @@ export default function App() {
     )
   }
 
+  const handleDragImageDistance = useCallback((nextThickness: number) => {
+    setPrescription((prev) => {
+      if (prev.surfaces.length === 0) return prev
+      const lastIdx = prev.surfaces.length - 1
+      if (Math.abs(prev.surfaces[lastIdx].thickness - nextThickness) < 1e-4) return prev
+      const surfaces = prev.surfaces.map((s, idx) => (idx === lastIdx ? { ...s, thickness: nextThickness } : s))
+      return { ...prev, surfaces }
+    })
+  }, [])
+
+  const handleExploreDragImageDistance = useCallback((nextThickness: number) => {
+    setExplorePrescription((prev) => {
+      if (prev.surfaces.length === 0) return prev
+      const lastIdx = prev.surfaces.length - 1
+      if (Math.abs(prev.surfaces[lastIdx].thickness - nextThickness) < 1e-4) return prev
+      const surfaces = prev.surfaces.map((s, idx) => (idx === lastIdx ? { ...s, thickness: nextThickness } : s))
+      return { ...prev, surfaces }
+    })
+  }, [])
+
   const handleAutoOptimize = () => {
     const before = clonePrescription(prescription)
     setGhostPrescription(before)
@@ -1142,6 +1162,7 @@ export default function App() {
                 onToggleGhost={() => setShowGhost((v) => !v)}
                 showPostScreenRays={showPostScreenRays}
                 onTogglePostScreenRays={() => setShowPostScreenRays((v) => !v)}
+                onChangeImageDistance={handleDragImageDistance}
                 selectedSurfaceIndex={selectedSurfaceIndex}
                 onSelectSurface={setSelectedSurfaceIndex}
                 onUserZoomFocus={() => applyWalkthroughAction('zoom_focus', prescription, analysis.metrics)}
@@ -1329,6 +1350,7 @@ export default function App() {
                 onToggleGhost={() => setExploreShowGhost((v) => !v)}
                 showPostScreenRays={showPostScreenRays}
                 onTogglePostScreenRays={() => setShowPostScreenRays((v) => !v)}
+                onChangeImageDistance={isMyopiaEyeModel(explorePrescription) ? undefined : handleExploreDragImageDistance}
                 selectedSurfaceIndex={exploreSelectedSurfaceIndex}
                 onSelectSurface={setExploreSelectedSurfaceIndex}
                 onUserZoomFocus={() => {

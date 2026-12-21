@@ -7,6 +7,7 @@ import { K12_PRESETS, PRESET_LENSES, clonePrescription } from '../presets'
 import {
   analyzeOpticalSystem,
   auditLensGeometry,
+  computeDraggedImageThickness,
   computeMtfAnalysis,
   computeParaxialProperties,
   computePostScreenRayEnd,
@@ -234,5 +235,59 @@ describe('OpticBench exact optical physics engine', () => {
     // Degenerate / non-finite vectors -> returns null
     expect(computePostScreenRayEnd(100, 0, 0, 0, bounds)).toBeNull()
     expect(computePostScreenRayEnd(100, 0, Number.NaN, 0.1, bounds)).toBeNull()
+  })
+
+  it('computes clamped and focus-snapped last-surface thickness when dragging image plane in refractive and mirror spaces', () => {
+    // Refractive lens: clamps cleanly to [5, 400] and snaps magnetically near bestFocusThickness
+    const nearFocus = computeDraggedImageThickness({
+      targetZ: 104.1,
+      lastSurfaceZ: 8.5,
+      currentThickness: 110,
+      isMirrorSpace: false,
+      bestFocusThickness: 95.88,
+      snapToleranceMm: 0.6
+    })
+    expect(nearFocus).toEqual({ thickness: 95.88, snappedToFocus: true })
+
+    // Refractive lens dragged too far left behind rear glass vertex -> clamped safely at 5 mm
+    const clampedForward = computeDraggedImageThickness({
+      targetZ: -20,
+      lastSurfaceZ: 8.5,
+      currentThickness: 95,
+      isMirrorSpace: false,
+      bestFocusThickness: 95.88,
+      snapToleranceMm: 0.6
+    })
+    expect(clampedForward).toEqual({ thickness: 5, snappedToFocus: false })
+
+    // Parabolic mirror (reflective space): preserves negative thickness [-400, -5] and snaps to -120 mm
+    const mirrorSnap = computeDraggedImageThickness({
+      targetZ: -120.3,
+      lastSurfaceZ: 0,
+      currentThickness: -135,
+      isMirrorSpace: true,
+      bestFocusThickness: -120,
+      snapToleranceMm: 0.6
+    })
+    expect(mirrorSnap).toEqual({ thickness: -120, snappedToFocus: true })
+
+    // Mirror dragged across mirror vertex to positive side -> clamped safely at -5 mm
+    const mirrorClamped = computeDraggedImageThickness({
+      targetZ: 30,
+      lastSurfaceZ: 0,
+      currentThickness: -120,
+      isMirrorSpace: true
+    })
+    expect(mirrorClamped).toEqual({ thickness: -5, snappedToFocus: false })
+
+    // Non-finite input -> returns null
+    expect(
+      computeDraggedImageThickness({
+        targetZ: Number.NaN,
+        lastSurfaceZ: 0,
+        currentThickness: 100,
+        isMirrorSpace: false
+      })
+    ).toBeNull()
   })
 })
