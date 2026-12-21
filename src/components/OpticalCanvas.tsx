@@ -37,8 +37,8 @@ function computeFitCamera(
   width: number,
   height: number
 ): Camera {
-  let minZ = -22
-  let maxZ = Math.max(40, analysis.metrics.imagePlaneZ + 12)
+  let minZ = Math.min(-22, analysis.metrics.imagePlaneZ - 14)
+  let maxZ = Math.max(40, analysis.metrics.imagePlaneZ + 18)
   let maxY = Math.max(18, prescription.source.entrancePupilDiameter * 0.72)
 
   analysis.surfaceZ.forEach((z, idx) => {
@@ -95,6 +95,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
   const [cursorMm, setCursorMm] = useState<{ z: number; y: number } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [rayColorPref, setRayColorPref] = useState<'auto' | 'field' | 'wavelength'>('auto')
+  const [showPostScreenRays, setShowPostScreenRays] = useState(true)
   const dragStartRef = useRef<{ x: number; y: number; cam: Camera } | null>(null)
 
   const t = COPY[locale]
@@ -536,8 +537,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
               : 0
           : 0
 
-      ctx.strokeStyle = baseColor
-      ctx.globalAlpha =
+      const baseAlpha =
         ray.status === 'ok'
           ? colorByField
             ? isDark
@@ -553,7 +553,11 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
                   : 0.74
                 : 0.92
           : 0.35
-      ctx.lineWidth = Math.abs(ray.pupilY) < 0.05 ? 1.85 : 1.32
+      const baseWidth = Math.abs(ray.pupilY) < 0.05 ? 1.85 : 1.32
+
+      ctx.strokeStyle = baseColor
+      ctx.globalAlpha = baseAlpha
+      ctx.lineWidth = baseWidth
       // Keep rays solid in Color-by-Field mode (colors already distinguish fields cleanly like Zemax 2D Layout)
       if (!colorByField) {
         if (ray.fieldIndex === 1) ctx.setLineDash([7, 3])
@@ -570,6 +574,46 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         else ctx.lineTo(sp.sx, sp.sy + screenYOffset)
       })
       ctx.stroke()
+
+      // Dashed ray extension behind the image plane / screen along final propagation direction
+      if (showPostScreenRays && ray.status === 'ok') {
+        const last = ray.points[ray.points.length - 1]
+        const dir = ray.finalDir
+        if (
+          last.surfaceIndex === prescription.surfaces.length &&
+          Number.isFinite(dir.z) &&
+          Number.isFinite(dir.y) &&
+          Math.hypot(dir.y, dir.z) > 1e-9
+        ) {
+          const padMm = 20 / camera.pxPerMm
+          let tMax = Infinity
+          if (dir.z > 1e-9) {
+            tMax = Math.min(tMax, (rightZ + padMm - last.z) / dir.z)
+          } else if (dir.z < -1e-9) {
+            tMax = Math.min(tMax, (leftZ - padMm - last.z) / dir.z)
+          }
+          if (dir.y > 1e-9) {
+            tMax = Math.min(tMax, (topY + padMm - last.y) / dir.y)
+          } else if (dir.y < -1e-9) {
+            tMax = Math.min(tMax, (botY - padMm - last.y) / dir.y)
+          }
+
+          if (tMax > 0 && Number.isFinite(tMax)) {
+            const startSp = worldToScreen(last.z, last.y)
+            const endSp = worldToScreen(last.z + tMax * dir.z, last.y + tMax * dir.y)
+            ctx.save()
+            ctx.strokeStyle = baseColor
+            ctx.globalAlpha = baseAlpha * 0.45
+            ctx.lineWidth = Math.max(0.9, baseWidth * 0.82)
+            ctx.setLineDash([5, 4])
+            ctx.beginPath()
+            ctx.moveTo(startSp.sx, startSp.sy + screenYOffset)
+            ctx.lineTo(endSp.sx, endSp.sy + screenYOffset)
+            ctx.stroke()
+            ctx.restore()
+          }
+        }
+      }
 
       if (ray.status === 'tir' || ray.status === 'vignetted') {
         const last = ray.points[ray.points.length - 1]
@@ -640,6 +684,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     selectedSurfaceIndex,
     imagePlaneLabel,
     effectiveRayColorMode,
+    showPostScreenRays,
     worldToScreen,
     screenToWorld
   ])
@@ -752,6 +797,24 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
               {locale === 'zh' ? '按波长' : 'By λ'}
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPostScreenRays((v) => !v)}
+            className={`inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
+              showPostScreenRays
+                ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)]/15 text-[var(--text-primary)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-bench)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+            title={
+              locale === 'zh'
+                ? '显示或隐藏光屏后的光线虚线延伸'
+                : 'Show or hide dashed ray extensions past the screen'
+            }
+          >
+            <span className="inline-block w-3 border-t border-dashed border-current" />
+            <span>{locale === 'zh' ? '屏后虚线' : 'Post-Screen'}</span>
+          </button>
 
           <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-[10.5px] text-[var(--text-primary)]">
             {effectiveRayColorMode === 'field'
