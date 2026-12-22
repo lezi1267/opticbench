@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { OPTICAL_CHALLENGES, evaluateChallenge } from '../challenges'
 import { computeCauchyIndex, getGlassEntry } from '../glasses'
 import { decodePrescriptionFromHash, encodePrescriptionToHash, exportToZmx } from '../io'
-import { optimizePrescription } from '../optimizer'
+import { optimizePrescription, canMinimizeChromaticAberration } from '../optimizer'
 import { K12_PRESETS, PRESET_LENSES, clonePrescription } from '../presets'
 import {
   analyzeOpticalSystem,
@@ -208,6 +208,50 @@ describe('OpticBench exact optical physics engine', () => {
     const asph = PRESET_LENSES.find((p) => p.id === 'aspheric-fast')!
     const asphAnalysis = analyzeOpticalSystem(asph)
     expect(Math.abs(asphAnalysis.metrics.lsaMm ?? 99)).toBeLessThan(0.05)
+  })
+
+  it('treats every Reference preset as already optimal while Starter singlet still improves', () => {
+    for (const id of [
+      'achromatic-doublet',
+      'cooke-triplet',
+      'aspheric-fast',
+      'parabolic-telescope'
+    ]) {
+      const preset = clonePrescription(PRESET_LENSES.find((p) => p.id === id)!)
+      const metrics = analyzeOpticalSystem(preset).metrics
+      const res = optimizePrescription(preset, {
+        targetEffl: Number(metrics.effl!.toFixed(2)),
+        minimizeLca: canMinimizeChromaticAberration(preset),
+        maxIterations: 45
+      })
+      expect(res.improved, `${id} should already be at a converged optimum`).toBe(false)
+      expect(res.prescription).toEqual(preset)
+      expect(res.finalRmsUm).toBe(res.initialRmsUm)
+      expect(res.finalLcaMm).toBe(res.initialLcaMm)
+      expect(res.finalOffAxisRmsUm).toBe(res.initialOffAxisRmsUm)
+    }
+
+    const starter = clonePrescription(PRESET_LENSES.find((p) => p.id === 'bk7-singlet')!)
+    const starterMetrics = analyzeOpticalSystem(starter).metrics
+    const starterRes = optimizePrescription(starter, {
+      targetEffl: Number(starterMetrics.effl!.toFixed(2)),
+      minimizeLca: canMinimizeChromaticAberration(starter),
+      maxIterations: 45
+    })
+    expect(starterRes.improved).toBe(true)
+    expect(starterRes.finalRmsUm).toBeLessThan(starterRes.initialRmsUm)
+  })
+
+  it('enables LCA minimization only when a real multi-glass Abbe spread exists', () => {
+    const doublet = PRESET_LENSES.find((p) => p.id === 'achromatic-doublet')!
+    const singlet = PRESET_LENSES.find((p) => p.id === 'bk7-singlet')!
+    const peephole = K12_PRESETS.find((p) => p.id === 'door-peephole')!
+    const projector = K12_PRESETS.find((p) => p.id === 'projector-condenser')!
+
+    expect(canMinimizeChromaticAberration(doublet)).toBe(true)
+    expect(canMinimizeChromaticAberration(peephole)).toBe(true)
+    expect(canMinimizeChromaticAberration(projector)).toBe(false)
+    expect(canMinimizeChromaticAberration(singlet)).toBe(false)
   })
 
   it('clips post-screen ray extensions to viewport bounds for forward refraction, backward reflection, and edge cases', () => {

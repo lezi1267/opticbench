@@ -24,7 +24,7 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's1',
         label: 'Crown Front',
-        radius: 58.236,
+        radius: 51.133,
         thickness: 6.0,
         semiDiameter: 16,
         conic: 0,
@@ -35,7 +35,7 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's2',
         label: 'Cemented Interface',
-        radius: -44.059,
+        radius: -49.104,
         thickness: 2.5,
         semiDiameter: 16,
         conic: 0,
@@ -45,8 +45,8 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's3',
         label: 'Flint Rear',
-        radius: -141.762,
-        thickness: 95.807,
+        radius: -217.187,
+        thickness: 94.913,
         semiDiameter: 16,
         conic: 0,
         material: 'AIR',
@@ -114,7 +114,7 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's1',
         label: 'Front Crown +',
-        radius: 20.933,
+        radius: 14.836,
         thickness: 4.2,
         semiDiameter: 10.5,
         conic: 0,
@@ -124,8 +124,8 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's2',
         label: 'Front Air Gap',
-        radius: 100.357,
-        thickness: 5.82,
+        radius: 34.724,
+        thickness: 4.483,
         semiDiameter: 10.5,
         conic: 0,
         material: 'AIR',
@@ -135,7 +135,7 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's3',
         label: 'Center Flint −',
-        radius: -26.63,
+        radius: -45.989,
         thickness: 1.2,
         semiDiameter: 8.5,
         conic: 0,
@@ -145,8 +145,8 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's4',
         label: 'Aperture Stop',
-        radius: 17.818,
-        thickness: 3.384,
+        radius: 13.465,
+        thickness: 3.024,
         semiDiameter: 8.5,
         conic: 0,
         material: 'AIR',
@@ -157,7 +157,7 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's5',
         label: 'Rear Crown +',
-        radius: 35.242,
+        radius: 23.878,
         thickness: 4.4,
         semiDiameter: 9.5,
         conic: 0,
@@ -167,8 +167,8 @@ export const PRESET_LENSES: OpticalPrescription[] = [
       {
         id: 's6',
         label: 'Rear Vertex',
-        radius: -20.412,
-        thickness: 43.272,
+        radius: -27.719,
+        thickness: 40.636,
         semiDiameter: 9.5,
         conic: 0,
         material: 'AIR',
@@ -374,7 +374,7 @@ export const K12_PRESETS: OpticalPrescription[] = [
       {
         id: 'rb-1',
         label: 'Crystal Front',
-        radius: 110,
+        radius: 51.799,
         thickness: 10,
         semiDiameter: 18,
         conic: 0,
@@ -385,9 +385,189 @@ export const K12_PRESETS: OpticalPrescription[] = [
       {
         id: 'rb-2',
         label: 'Crystal Rear',
-        radius: -110,
-        thickness: 65.5,
+        radius: 568.348,
+        thickness: 62.916,
         semiDiameter: 18,
+        conic: 0,
+        material: 'AIR',
+        varRadius: true,
+        varThickness: true
+      }
+    ]
+  },
+  {
+    id: 'hyperopia-eye',
+    title: 'Farsighted Eye & Reading Glasses',
+    titleZh: '远视眼 / 老花眼与凸透镜矫正',
+    description:
+      'Classroom 2x eye model with a shorter eyeball. With convex reading glasses on, light focuses sharply on the retina; take them off to see post-screen rays cross ~9.5 mm behind the retina!',
+    descriptionZh:
+      '2 倍放大远视/老花眼教学模型：默认戴上凸透镜老花镜精准合焦于视网膜；点击「摘下老花镜」，可直观看到屏后虚线在视网膜后方约 9.5 mm 处才交叉！',
+    category: 'custom',
+    source: {
+      entrancePupilDiameter: 16,
+      fieldAnglesDeg: [0],
+      rayCount: 9,
+      activeWavelengths: ['F', 'd', 'C']
+    },
+    surfaces: [
+      {
+        id: 'heye-g1',
+        label: 'Reading Glass Front',
+        radius: 130,
+        thickness: 4.5,
+        semiDiameter: 18,
+        conic: 0,
+        material: 'N-BK7',
+        varRadius: false
+      },
+      {
+        id: 'heye-g2',
+        label: 'Reading Glass Rear',
+        radius: -130,
+        thickness: 20,
+        semiDiameter: 18,
+        conic: 0,
+        material: 'AIR',
+        varRadius: false
+      },
+      {
+        id: 'heye-c1',
+        label: 'Eye Lens Front',
+        radius: 36,
+        thickness: 8,
+        semiDiameter: 14,
+        conic: 0,
+        material: 'PMMA',
+        isStop: true,
+        varRadius: false
+      },
+      {
+        id: 'heye-c2',
+        label: 'Eye Lens Rear',
+        radius: -36,
+        thickness: 23.9,
+        semiDiameter: 14,
+        conic: 0,
+        material: 'AIR',
+        varRadius: false,
+        varThickness: false
+      }
+    ]
+  },
+  {
+    id: 'door-peephole',
+    title: 'Door Peephole Wide-Angle (Concave + Convex)',
+    titleZh: '防盗门猫眼广角镜（前凹 + 后凸组合）',
+    description:
+      'Classic inverted-Galilean door peephole: a front concave N-SF2 lens gathers wide ±14° hallway light, then a rear convex N-BK7 lens focuses a crisp image.',
+    descriptionZh:
+      '中学物理经典「门镜猫眼」结构：外侧凹透镜先把宽广的 ±14° 门外视角收拢进来，再由内侧凸透镜清晰汇聚成像！',
+    category: 'custom',
+    source: {
+      entrancePupilDiameter: 12,
+      fieldAnglesDeg: [0, 14],
+      rayCount: 7,
+      activeWavelengths: ['F', 'd', 'C']
+    },
+    surfaces: [
+      {
+        id: 'ph-1',
+        label: 'Peephole Concave Front',
+        radius: -24.288,
+        thickness: 2.5,
+        semiDiameter: 14,
+        conic: 0,
+        material: 'N-SF2',
+        varRadius: true
+      },
+      {
+        id: 'ph-2',
+        label: 'Peephole Concave Rear',
+        radius: -30.848,
+        thickness: 18,
+        semiDiameter: 14,
+        conic: 0,
+        material: 'AIR',
+        varRadius: true
+      },
+      {
+        id: 'ph-3',
+        label: 'Eyepiece Convex Front',
+        radius: 38.383,
+        thickness: 7.5,
+        semiDiameter: 15,
+        conic: 0,
+        material: 'N-BK7',
+        isStop: true,
+        varRadius: true
+      },
+      {
+        id: 'ph-4',
+        label: 'Eyepiece Convex Rear',
+        radius: -45.852,
+        thickness: 46.593,
+        semiDiameter: 15,
+        conic: 0,
+        material: 'AIR',
+        varRadius: true,
+        varThickness: true
+      }
+    ]
+  },
+  {
+    id: 'projector-condenser',
+    title: 'Projector Dual-Convex Condenser (F/1.8)',
+    titleZh: '教室投影仪双凸聚光镜组（F/1.8）',
+    description:
+      'Two air-spaced N-BK7 convex lenses share the bending power—focusing a bright F/1.8 beam far more sharply than a single thick magnifying glass.',
+    descriptionZh:
+      '教室投影仪与显微镜照明同款双片聚光镜：把聚光任务分摊给两片凸透镜，比单片厚放大镜大幅压低球差，光点更明亮锐利！',
+    category: 'doublet',
+    source: {
+      entrancePupilDiameter: 30,
+      fieldAnglesDeg: [0],
+      rayCount: 9,
+      activeWavelengths: ['F', 'd', 'C']
+    },
+    surfaces: [
+      {
+        id: 'pj-1',
+        label: 'Front Condenser +',
+        radius: 65.888,
+        thickness: 7.5,
+        semiDiameter: 19,
+        conic: 0,
+        material: 'N-BK7',
+        isStop: true,
+        varRadius: true
+      },
+      {
+        id: 'pj-2',
+        label: 'Condenser Air Gap',
+        radius: -426.765,
+        thickness: 4.0,
+        semiDiameter: 19,
+        conic: 0,
+        material: 'AIR',
+        varRadius: true
+      },
+      {
+        id: 'pj-3',
+        label: 'Rear Condenser +',
+        radius: 32.268,
+        thickness: 7.5,
+        semiDiameter: 19,
+        conic: 0,
+        material: 'N-BK7',
+        varRadius: true
+      },
+      {
+        id: 'pj-4',
+        label: 'Rear Vertex',
+        radius: 77.786,
+        thickness: 43.125,
+        semiDiameter: 19,
         conic: 0,
         material: 'AIR',
         varRadius: true,
@@ -399,6 +579,33 @@ export const K12_PRESETS: OpticalPrescription[] = [
 
 export function isMyopiaEyeModel(p: OpticalPrescription): boolean {
   return p.id === 'myopia-eye' && p.surfaces.length >= 4 && p.surfaces[0].id === 'eye-g1'
+}
+
+export function isHyperopiaEyeModel(p: OpticalPrescription): boolean {
+  return p.id === 'hyperopia-eye' && p.surfaces.length >= 4 && p.surfaces[0].id === 'heye-g1'
+}
+
+export function isHyperopiaGlassesWearing(p: OpticalPrescription): boolean {
+  if (!isHyperopiaEyeModel(p)) return false
+  const front = p.surfaces[0]
+  const rear = p.surfaces[1]
+  return (
+    front.radius !== null &&
+    front.radius > 30 &&
+    front.radius < 800 &&
+    rear.radius !== null &&
+    rear.radius < -30 &&
+    rear.radius > -800
+  )
+}
+
+export function applyHyperopiaGlasses(p: OpticalPrescription, wearGlasses: boolean): OpticalPrescription {
+  const next = clonePrescription(p)
+  if (next.surfaces.length >= 2) {
+    next.surfaces[0].radius = wearGlasses ? 130 : null
+    next.surfaces[1].radius = wearGlasses ? -130 : null
+  }
+  return next
 }
 
 export function isMyopiaGlassesWearing(p: OpticalPrescription): boolean {

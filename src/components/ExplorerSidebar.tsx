@@ -26,7 +26,10 @@ import {
   removeExploreElement
 } from '../optics/exploreBuilder'
 import {
+  applyHyperopiaGlasses,
   applyMyopiaGlasses,
+  isHyperopiaEyeModel,
+  isHyperopiaGlassesWearing,
   isMyopiaEyeModel,
   isMyopiaGlassesWearing
 } from '../optics/presets'
@@ -148,6 +151,45 @@ function getPhysicsStory(
     }
   }
 
+  if (isHyperopiaEyeModel(p)) {
+    const wearing = isHyperopiaGlassesWearing(p)
+    const lastDist = p.surfaces[p.surfaces.length - 1].thickness
+    const focusGap = m.bestFocusThickness !== null ? lastDist - m.bestFocusThickness : 0
+    if (m.rmsSpotUm < 200 && Math.abs(focusGap) < 2.2) {
+      return {
+        headline: isZh ? '视力清晰！凸透镜老花镜把焦点拉回视网膜' : 'Sharp Vision! Convex Reading Glasses Pull Focus onto the Retina',
+        body: isZh
+          ? '远视/老花眼的晶状体聚光不够强，光线本来会在视网膜后方交叉。凸透镜老花镜先帮光线微微收拢，让焦点正好前移到视网膜上！'
+          : 'The farsighted eye lens bends light too weakly, so rays would cross behind the retina. The convex reading glasses add extra converging power and pull the sharp focus right onto the retina!',
+        tone: 'emerald'
+      }
+    }
+    if (!wearing || focusGap < -2.2) {
+      const gapText = `${Math.max(1, -focusGap).toFixed(1)} mm`
+      return {
+        headline: isZh ? '远视/老花眼模糊：光线聚在视网膜后面了' : 'Farsighted Blur: Focus Is Behind the Retina',
+        body: isZh ? (
+          <>
+            光线在到达视网膜时还没聚拢，屏后虚线继续向后延伸，要到视网膜后方约 {num(gapText)} 才交叉！试着点下方「戴上老花凸透镜」看看变化！
+          </>
+        ) : (
+          <>
+            Rays are still converging when they reach the retina — the post-screen dashed rays cross ~{num(gapText)} BEHIND
+            the retina! Click &quot;Put On Reading Glasses&quot; below to see the difference!
+          </>
+        ),
+        tone: 'vermilion'
+      }
+    }
+    return {
+      headline: isZh ? '老花镜度数偏深：焦点被拉到视网膜前面了' : 'Prescription Too Strong: Focus Pulled In Front of the Retina',
+      body: isZh
+        ? '凸透镜太弯会把焦点拉过视网膜！把下方的「老花镜度数」往回微调一点，直到光线正好落在视网膜线上。'
+        : 'Too much convex power pulls focus in front of the retina! Ease the reading-glasses strength slider slightly until rays meet right on the retina.',
+      tone: 'amber'
+    }
+  }
+
   const hasMirror = p.surfaces.some((s) => s.material === 'MIRROR')
   if (hasMirror && m.rmsSpotUm < 20 && (m.lcaMm === null || Math.abs(m.lcaMm) < 0.01)) {
     return {
@@ -261,6 +303,8 @@ export function ExplorerSidebar({
   const isDark = theme === 'dark'
   const isMyopia = isMyopiaEyeModel(prescription)
   const wearingGlasses = isMyopiaGlassesWearing(prescription)
+  const isHyperopia = isHyperopiaEyeModel(prescription)
+  const wearingReadingGlasses = isHyperopiaGlassesWearing(prescription)
   const story = getPhysicsStory(prescription, metrics, isZh)
 
   const discoveries: DiscoveryItem[] = [
@@ -281,12 +325,36 @@ export function ExplorerSidebar({
       icon: <Eye className="h-3.5 w-3.5" />
     },
     {
+      id: 'hyperopia-eye',
+      title: 'Farsighted Eye',
+      titleZh: '远视与老花眼',
+      sub: 'Convex reading glasses',
+      subZh: '凸透镜拉回焦点',
+      icon: <Glasses className="h-3.5 w-3.5" />
+    },
+    {
       id: 'rainbow-crystal',
       title: 'Rainbow Crystal',
       titleZh: '彩虹水晶镜',
       sub: 'Why colors split',
       subZh: '蓝红光为什么分开',
       icon: <Sun className="h-3.5 w-3.5" />
+    },
+    {
+      id: 'door-peephole',
+      title: 'Door Peephole',
+      titleZh: '防盗门猫眼',
+      sub: 'Wide-angle view',
+      subZh: '前凹后凸广角镜',
+      icon: <Camera className="h-3.5 w-3.5" />
+    },
+    {
+      id: 'projector-condenser',
+      title: 'Projector Lens',
+      titleZh: '投影仪聚光镜',
+      sub: 'Dual condenser',
+      subZh: '双片分摊聚光',
+      icon: <Sparkles className="h-3.5 w-3.5" />
     },
     {
       id: 'parabolic-telescope',
@@ -303,14 +371,6 @@ export function ExplorerSidebar({
       sub: 'Cancel color blur',
       subZh: '双片玻璃消彩虹',
       icon: <Telescope className="h-3.5 w-3.5" />
-    },
-    {
-      id: 'cooke-triplet',
-      title: 'Camera Lens',
-      titleZh: '相机广角镜头',
-      sub: 'Wide ±12° view',
-      subZh: '三片镜拍广角',
-      icon: <Camera className="h-3.5 w-3.5" />
     }
   ]
 
@@ -365,6 +425,25 @@ export function ExplorerSidebar({
       })
     }
     onChangePrescription(next)
+  }
+
+  // Hyperopia reading-glasses convex strength: 0 (flat) .. 10; s = 7 => R = ±130 mm (+350° ideal on retina)
+  const hyperopiaFrontR = isHyperopia ? prescription.surfaces[0].radius : null
+  const hyperopiaStrength =
+    hyperopiaFrontR !== null && hyperopiaFrontR > 30
+      ? Math.min(10, Math.max(0, Math.round(910 / hyperopiaFrontR)))
+      : 0
+
+  const handleHyperopiaStrength = (strength: number) => {
+    const r = strength <= 0 ? null : Number((910 / strength).toFixed(1))
+    onChangePrescription({
+      ...prescription,
+      surfaces: prescription.surfaces.map((s, idx) => {
+        if (idx === 0) return { ...s, radius: r }
+        if (idx === 1) return { ...s, radius: r === null ? null : -r }
+        return s
+      })
+    })
   }
 
   const handleAddElement = (kind: ExploreElementKind) => {
@@ -570,6 +649,76 @@ export function ExplorerSidebar({
               </div>
             </div>
             {/* Keep the 3 stack buttons accessible below the Myopia Glasses card */}
+            {stackButtons}
+          </div>
+        ) : isHyperopia ? (
+          <div className="space-y-2.5">
+            <div className="border border-[var(--accent-primary)]/40 bg-[var(--bg-bench)] p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                  <Glasses className="h-4 w-4 text-[var(--accent-vermilion)]" />
+                  <span>{isZh ? '远视·老花眼镜实验室' : 'Reading Glasses Control'}</span>
+                </div>
+                <span className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
+                  {wearingReadingGlasses
+                    ? isZh
+                      ? '已戴凸透镜'
+                      : 'Glasses ON'
+                    : isZh
+                      ? '未戴眼镜'
+                      : 'Glasses OFF'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onChangePrescription(applyHyperopiaGlasses(prescription, !wearingReadingGlasses))
+                }
+                className={`mt-2 flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-semibold transition-colors ${
+                  wearingReadingGlasses
+                    ? 'border border-[var(--border-strong)] bg-[var(--bg-panel)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    : 'bg-[var(--accent-vermilion)] text-white hover:bg-[var(--accent-vermilion-hover)]'
+                }`}
+              >
+                <Glasses className="h-3.5 w-3.5" />
+                <span>
+                  {wearingReadingGlasses
+                    ? isZh
+                      ? '摘下老花镜（对比视网膜后聚焦）'
+                      : 'Take Off Reading Glasses (See Behind-Retina Focus)'
+                    : isZh
+                      ? '戴上老花凸透镜（立刻拉回视网膜）'
+                      : 'Put On Reading Glasses (Pull onto Retina)'}
+                </span>
+              </button>
+
+              <div className="mt-2.5">
+                <div className="mb-1 flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--text-secondary)]">
+                    {isZh ? '调节老花镜度数（凸透镜弯度）' : 'Reading Glasses Prescription Strength'}
+                  </span>
+                  <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                    {hyperopiaStrength === 0 ? (isZh ? '0°（平光）' : '0 (Flat)') : `+${hyperopiaStrength * 50}°`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={10}
+                  step={1}
+                  value={hyperopiaStrength}
+                  onChange={(e) => handleHyperopiaStrength(Number(e.target.value))}
+                  className="bench-slider"
+                />
+                <div className="mt-1 flex justify-between text-[10px] text-[var(--text-muted)]">
+                  <span>{isZh ? '平光玻璃' : 'Flat'}</span>
+                  <span>{isZh ? '刚好清晰（+350°）' : 'Ideal (+350°)'}</span>
+                  <span>{isZh ? '度数过深' : 'Too Strong'}</span>
+                </div>
+              </div>
+            </div>
+            {/* Keep the 3 stack buttons accessible below the Reading Glasses card */}
             {stackButtons}
           </div>
         ) : (

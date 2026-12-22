@@ -73,12 +73,13 @@ import {
   undoHistory
 } from './optics/history'
 import { decodePrescriptionFromHash, resolveHashShareTarget } from './optics/io'
-import { optimizePrescription } from './optics/optimizer'
+import { canMinimizeChromaticAberration, optimizePrescription } from './optics/optimizer'
 import {
   K12_PRESETS,
   PRESET_LENSES,
   clonePrescription,
   createBlankPrescription,
+  isHyperopiaEyeModel,
   isMyopiaEyeModel,
   isMyopiaGlassesWearing
 } from './optics/presets'
@@ -730,16 +731,28 @@ export default function App() {
   }
 
   const handleExploreOptimize = () => {
-    const before = clonePrescription(explorePrescription)
-    setExploreGhostPrescription(before)
-    setExploreShowGhost(true)
-    const targetEffl = exploreAnalysis.metrics.effl ? Math.round(exploreAnalysis.metrics.effl) : null
-    const minimizeLca = explorePrescription.surfaces.length >= 3
+    const targetEffl = exploreAnalysis.metrics.effl
+      ? Number(exploreAnalysis.metrics.effl.toFixed(2))
+      : null
+    const minimizeLca = canMinimizeChromaticAberration(explorePrescription)
     const res = optimizePrescription(explorePrescription, {
       targetEffl,
       minimizeLca,
       maxIterations: 45
     })
+    if (!res.improved) {
+      const rms = res.initialRmsUm
+      const spotText = rms < 1000 ? `${rms.toFixed(1)} µm` : `${(rms / 1000).toFixed(2)} mm`
+      showToast(
+        locale === 'zh'
+          ? `当前镜片已达到最清晰状态（光斑 ${spotText}），可尝试更换玻璃或调整曲率后再优化`
+          : `Already at sharpest focus (spot ${spotText}) — try swapping glass or adjusting curvature first`
+      )
+      return
+    }
+    const before = clonePrescription(explorePrescription)
+    setExploreGhostPrescription(before)
+    setExploreShowGhost(true)
     applyExplorePrescription(res.prescription)
     showToast(
       locale === 'zh'
@@ -810,24 +823,48 @@ export default function App() {
   }, [])
 
   const handleAutoOptimize = () => {
-    const before = clonePrescription(prescription)
-    setGhostPrescription(before)
-    setShowGhost(true)
-    setActiveGhostId('before-opt')
-
     const isProjectOptimizeStep =
       engineerGuideVisible && !activeChallenge && guideCompletedRef.current === 4 && hasAchromaticGlassPair(prescription)
 
     const targetEffl =
       activeChallenge?.targetEffl ??
-      (isProjectOptimizeStep ? 100 : analysis.metrics.effl ? Math.round(analysis.metrics.effl) : null)
-    const minimizeLca = activeChallenge?.minimizeLca ?? (isProjectOptimizeStep ? true : prescription.surfaces.length >= 3)
+      (isProjectOptimizeStep
+        ? 100
+        : analysis.metrics.effl
+          ? Number(analysis.metrics.effl.toFixed(2))
+          : null)
+    const minimizeLca =
+      activeChallenge?.minimizeLca ??
+      (isProjectOptimizeStep ? true : canMinimizeChromaticAberration(prescription))
 
     const res = optimizePrescription(prescription, {
       targetEffl,
       minimizeLca,
       maxIterations: 45
     })
+
+    if (!res.improved) {
+      // Walkthrough logic must still observe the optimize attempt, even when the
+      // optical prescription is already at a converged local optimum.
+      const walkRes = applyWalkthroughAction(
+        'run_optimize',
+        prescription,
+        analyzeOpticalSystem(prescription, { fastMode: true }).metrics
+      )
+      if (walkRes.rejectedReason !== 'optimize_targets_unmet') {
+        showToast(
+          locale === 'zh'
+            ? `当前光路已处于最优收敛状态（RMS ${res.initialRmsUm.toFixed(1)} µm），可勾选更多优化变量或更换玻璃后继续优化`
+            : `Already at local optimum (RMS ${res.initialRmsUm.toFixed(1)} µm) — enable more variables or swap glass to optimize further`
+        )
+      }
+      return
+    }
+
+    const before = clonePrescription(prescription)
+    setGhostPrescription(before)
+    setShowGhost(true)
+    setActiveGhostId('before-opt')
     applyWorkbenchPrescription(res.prescription)
     const nextMetrics = analyzeOpticalSystem(res.prescription, { fastMode: true }).metrics
     const walkRes = applyWalkthroughAction('run_optimize', res.prescription, nextMetrics)
@@ -1027,10 +1064,12 @@ export default function App() {
   const hasWorkbenchOpticalElement = prescription.surfaces.some((s) => s.material !== 'AIR' || s.radius !== null)
   const isDiffLimited =
     analysis.metrics.airyRadiusUm !== null && analysis.metrics.rmsSpotUm <= analysis.metrics.airyRadiusUm
-  const exploreImagePlaneLabel = isMyopiaEyeModel(explorePrescription)
+  const isExploreEyeModel =
+    isMyopiaEyeModel(explorePrescription) || isHyperopiaEyeModel(explorePrescription)
+  const exploreImagePlaneLabel = isExploreEyeModel
     ? locale === 'zh'
       ? '视网膜'
-      : 'RETINA'
+      : 'Retina'
     : locale === 'zh'
       ? '屏幕'
       : 'SCREEN'
@@ -1704,9 +1743,9 @@ export default function App() {
                 onToggleGhost={() => setExploreShowGhost((v) => !v)}
                 showPostScreenRays={showPostScreenRays}
                 onTogglePostScreenRays={() => setShowPostScreenRays((v) => !v)}
-                onChangeImageDistance={isMyopiaEyeModel(explorePrescription) ? undefined : handleExploreDragImageDistance}
+                onChangeImageDistance={isExploreEyeModel ? undefined : handleExploreDragImageDistance}
                 onImageDragStart={
-                  isMyopiaEyeModel(explorePrescription)
+                  isExploreEyeModel
                     ? undefined
                     : () => recordExploreSnapshot(explorePrescriptionRef.current)
                 }

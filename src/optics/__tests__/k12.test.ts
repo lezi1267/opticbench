@@ -1,15 +1,35 @@
 import { describe, expect, it } from 'vitest'
 import { GLOSSARY_ORDER, OPTICAL_CONCEPTS } from '../glossary'
+import { canMinimizeChromaticAberration, optimizePrescription } from '../optimizer'
 import {
   K12_PRESETS,
+  applyHyperopiaGlasses,
   applyMyopiaGlasses,
   clonePrescription,
+  isHyperopiaEyeModel,
+  isHyperopiaGlassesWearing,
   isMyopiaEyeModel,
   isMyopiaGlassesWearing
 } from '../presets'
-import { analyzeOpticalSystem } from '../raytracer'
+import { analyzeOpticalSystem, auditLensGeometry } from '../raytracer'
 
 describe('K-12 Explorer everyday optical physics models', () => {
+  it('contains 6 K-12 presets, each with 100% throughput and valid lens geometry', () => {
+    expect(K12_PRESETS).toHaveLength(6)
+    for (const preset of K12_PRESETS) {
+      const metrics = analyzeOpticalSystem(preset).metrics
+      expect(metrics.throughputPct, `${preset.id} throughput`).toBe(100)
+      const audit = auditLensGeometry(preset.surfaces)
+      expect(audit.hasSelfIntersection, `${preset.id} self-intersection`).toBe(false)
+      expect(audit.hasAirCollision, `${preset.id} air collision`).toBe(false)
+      if (audit.minGlassEdgeMm !== null) {
+        expect(audit.minGlassEdgeMm, `${preset.id} min glass edge`).toBeGreaterThanOrEqual(0.7)
+      }
+      if (audit.minAirGapMm !== null) {
+        expect(audit.minAirGapMm, `${preset.id} min air gap`).toBeGreaterThanOrEqual(0.5)
+      }
+    }
+  })
   it('verifies Myopia Eye focuses in front of retina without glasses and shifts onto retina with concave glasses', () => {
     const myopia = clonePrescription(K12_PRESETS.find((p) => p.id === 'myopia-eye')!)
     expect(isMyopiaEyeModel(myopia)).toBe(true)
@@ -51,6 +71,41 @@ describe('K-12 Explorer everyday optical physics models', () => {
     const metrics = analyzeOpticalSystem(rainbow).metrics
     expect(metrics.lcaMm).not.toBeNull()
     expect(Math.abs(metrics.lcaMm ?? 0)).toBeGreaterThan(2.0)
+  })
+
+  it('verifies Hyperopia Eye is sharp with reading glasses and shifts focus behind the retina without them', () => {
+    const hyperopia = clonePrescription(K12_PRESETS.find((p) => p.id === 'hyperopia-eye')!)
+    expect(isHyperopiaEyeModel(hyperopia)).toBe(true)
+    expect(isHyperopiaGlassesWearing(hyperopia)).toBe(true)
+
+    const retina = hyperopia.surfaces[hyperopia.surfaces.length - 1].thickness
+    const corrected = analyzeOpticalSystem(hyperopia).metrics
+    expect(corrected.bestFocusThickness).not.toBeNull()
+    expect(corrected.rmsSpotUm).toBeLessThan(120)
+    expect(Math.abs((corrected.bestFocusThickness ?? 0) - retina)).toBeLessThan(1.0)
+
+    const uncorrected = applyHyperopiaGlasses(hyperopia, false)
+    expect(isHyperopiaGlassesWearing(uncorrected)).toBe(false)
+    const blurry = analyzeOpticalSystem(uncorrected).metrics
+    expect(blurry.bestFocusThickness).not.toBeNull()
+    expect((blurry.bestFocusThickness ?? 0) - retina).toBeGreaterThan(6)
+    expect(blurry.rmsSpotUm).toBeGreaterThan(800)
+  })
+
+  it('treats ready K-12 models as already converged with App Auto-Optimize options', () => {
+    for (const id of ['rainbow-crystal', 'door-peephole', 'projector-condenser']) {
+      const preset = clonePrescription(K12_PRESETS.find((p) => p.id === id)!)
+      const metrics = analyzeOpticalSystem(preset).metrics
+      const targetEffl = metrics.effl ? Number(metrics.effl.toFixed(2)) : null
+      const minimizeLca = canMinimizeChromaticAberration(preset)
+      const res = optimizePrescription(preset, {
+        targetEffl,
+        minimizeLca,
+        maxIterations: 45
+      })
+      expect(res.improved, `${id} should already be converged`).toBe(false)
+      expect(res.prescription).toEqual(preset)
+    }
   })
 
   it('provides plain-language everyday analogies (EN & ZH) for all 19 optical concepts', () => {

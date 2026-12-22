@@ -378,6 +378,7 @@ export function GalleryView({
             <div className="grid grid-cols-1 border-l border-t border-[var(--border-strong)] md:grid-cols-2 lg:grid-cols-3">
               {filteredK12Presets.map((p) => {
                 const m = analyzeOpticalSystem(p, { fastMode: true }).metrics
+                const isHandsOn = p.id === 'magnifying-glass' || p.id === 'myopia-eye'
                 return (
                   <article
                     key={p.id}
@@ -389,8 +390,20 @@ export function GalleryView({
                         <h3 className="font-serif-plate text-base font-semibold text-[var(--text-primary)]">
                           {locale === 'zh' && p.titleZh ? p.titleZh : p.title}
                         </h3>
-                        <span className="shrink-0 border border-[var(--accent-amber)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--accent-amber)]">
-                          {locale === 'zh' ? '互动实验' : 'Interactive'}
+                        <span
+                          className={`shrink-0 border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            isHandsOn
+                              ? 'border-[var(--accent-amber)] text-[var(--accent-amber)]'
+                              : 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+                          }`}
+                        >
+                          {isHandsOn
+                            ? locale === 'zh'
+                              ? '动手实验'
+                              : 'Hands-On'
+                            : locale === 'zh'
+                              ? '已对焦示例'
+                              : 'Ready'}
                         </span>
                       </div>
                       <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">

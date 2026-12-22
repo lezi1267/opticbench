@@ -1,4 +1,4 @@
-import { isGlassMedium } from './glasses'
+import { getGlassEntry, isGlassMedium } from './glasses'
 import { clonePrescription } from './presets'
 import {
   analyzeOpticalSystem,
@@ -21,9 +21,25 @@ export interface OptimizeResult {
   finalRmsUm: number
   initialLcaMm: number | null
   finalLcaMm: number | null
+  initialOffAxisRmsUm: number | null
+  finalOffAxisRmsUm: number | null
   iterations: number
   improved: boolean
   variableCount: number
+}
+
+/**
+ * Returns true only when the prescription contains at least two glass surfaces
+ * with sufficiently different Abbe numbers (ΔVd >= 6), so chromatic cancellation
+ * (F–C LCA minimization) is physically achievable. Same-glass multi-lens systems
+ * such as N-BK7 + N-BK7 projector condensers return false.
+ */
+export function canMinimizeChromaticAberration(p: OpticalPrescription): boolean {
+  const vds = p.surfaces
+    .filter((s) => isGlassMedium(s.material))
+    .map((s) => (s.material === 'CUSTOM' ? (s.customVd ?? 58) : getGlassEntry(s.material).vd))
+  if (vds.length < 2) return false
+  return Math.max(...vds) - Math.min(...vds) >= 6
 }
 
 interface VariableBinding {
@@ -273,6 +289,11 @@ export function optimizePrescription(
   const vars = collectVariables(input)
   // Evaluate initial metrics with full pupil sampling so reported RMS matches UI telemetry identically
   const initialAnalysis = analyzeOpticalSystem(input)
+  const initialRmsUm = initialAnalysis.metrics.rmsSpotUm
+  const initialLcaMm = initialAnalysis.metrics.lcaMm
+  const initialOffAxisRmsUm = initialAnalysis.metrics.offAxisRmsSpotUm
+  const initialThroughput = initialAnalysis.metrics.throughputPct
+  const initialEffl = initialAnalysis.metrics.effl
 
   // If no variables marked, snap image plane thickness analytically to best focus
   if (vars.length === 0) {
@@ -283,14 +304,24 @@ export function optimizePrescription(
       )
     }
     const finalAnalysis = analyzeOpticalSystem(next)
+    const finalRmsUm = finalAnalysis.metrics.rmsSpotUm
+    const finalOffAxis = finalAnalysis.metrics.offAxisRmsSpotUm
+    const rmsImproved = initialRmsUm - finalRmsUm >= Math.max(0.25, initialRmsUm * 0.015)
+    const offAxisImproved =
+      initialOffAxisRmsUm !== null &&
+      finalOffAxis !== null &&
+      initialOffAxisRmsUm - finalOffAxis >= Math.max(0.4, initialOffAxisRmsUm * 0.015)
+    const improved = rmsImproved || offAxisImproved
     return {
-      prescription: next,
-      initialRmsUm: initialAnalysis.metrics.rmsSpotUm,
-      finalRmsUm: finalAnalysis.metrics.rmsSpotUm,
-      initialLcaMm: initialAnalysis.metrics.lcaMm,
-      finalLcaMm: finalAnalysis.metrics.lcaMm,
+      prescription: improved ? next : clonePrescription(input),
+      initialRmsUm,
+      finalRmsUm: improved ? finalRmsUm : initialRmsUm,
+      initialLcaMm,
+      finalLcaMm: improved ? finalAnalysis.metrics.lcaMm : initialLcaMm,
+      initialOffAxisRmsUm,
+      finalOffAxisRmsUm: improved ? finalOffAxis : initialOffAxisRmsUm,
       iterations: 1,
-      improved: finalAnalysis.metrics.rmsSpotUm < initialAnalysis.metrics.rmsSpotUm,
+      improved,
       variableCount: 0
     }
   }
@@ -384,17 +415,45 @@ export function optimizePrescription(
     if (!accepted) break
   }
 
-  const bestPrescription = applyVector(input, vars, x, true)
-  const finalAnalysis = analyzeOpticalSystem(bestPrescription)
+  const candidatePrescription = applyVector(input, vars, x, true)
+  const finalAnalysis = analyzeOpticalSystem(candidatePrescription)
+  const finalRmsUm = finalAnalysis.metrics.rmsSpotUm
+  const finalLcaMm = finalAnalysis.metrics.lcaMm
+  const finalOffAxis = finalAnalysis.metrics.offAxisRmsSpotUm
+  const finalThroughput = finalAnalysis.metrics.throughputPct
+  const finalEffl = finalAnalysis.metrics.effl
+
+  const costImproved = curEval.cost < initialCost - 1e-4
+  const rmsImproved = initialRmsUm - finalRmsUm >= Math.max(0.25, initialRmsUm * 0.015)
+  const offAxisImproved =
+    initialOffAxisRmsUm !== null &&
+    finalOffAxis !== null &&
+    initialOffAxisRmsUm - finalOffAxis >= Math.max(0.4, initialOffAxisRmsUm * 0.015)
+  const lcaImproved =
+    Boolean(options.minimizeLca) &&
+    initialLcaMm !== null &&
+    finalLcaMm !== null &&
+    Math.abs(initialLcaMm) - Math.abs(finalLcaMm) >= 0.01
+  const throughputImproved = finalThroughput - initialThroughput >= 0.5
+  const efflImproved =
+    options.targetEffl != null &&
+    initialEffl !== null &&
+    finalEffl !== null &&
+    Math.abs(initialEffl - options.targetEffl) - Math.abs(finalEffl - options.targetEffl) >= 0.5
+  const improved =
+    costImproved &&
+    (rmsImproved || offAxisImproved || lcaImproved || throughputImproved || efflImproved)
 
   return {
-    prescription: bestPrescription,
-    initialRmsUm: initialAnalysis.metrics.rmsSpotUm,
-    finalRmsUm: finalAnalysis.metrics.rmsSpotUm,
-    initialLcaMm: initialAnalysis.metrics.lcaMm,
-    finalLcaMm: finalAnalysis.metrics.lcaMm,
+    prescription: improved ? candidatePrescription : clonePrescription(input),
+    initialRmsUm,
+    finalRmsUm: improved ? finalRmsUm : initialRmsUm,
+    initialLcaMm,
+    finalLcaMm: improved ? finalLcaMm : initialLcaMm,
+    initialOffAxisRmsUm,
+    finalOffAxisRmsUm: improved ? finalOffAxis : initialOffAxisRmsUm,
     iterations,
-    improved: curEval.cost < initialCost - 1e-4,
+    improved,
     variableCount: vars.length
   }
 }
