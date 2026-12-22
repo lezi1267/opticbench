@@ -51,7 +51,7 @@ We replaced it with a true **Levenberg–Marquardt Damped Least-Squares (LM-DLS)
 
 A second "aha!" came during live K-12 usability testing: students noticed the paraxial focus marker sat several millimeters behind the visual ray waist on steep lenses due to spherical aberration. Aligning the **Best Focus** caret (`▲`) to exact minimum-RMS `bestFocusZ`—matching both Auto-Focus and the canvas screen-drag magnetic detent—instantly resolved the confusion and made spherical aberration visually teachable by simply stopping down the aperture slider.
 
-All **74 automated Vitest checks across 7 suites** (`raytracer.test.ts`, `exploreBuilder.test.ts`, `io.test.ts`, `history.test.ts`, `k12.test.ts`, `walkthrough.test.ts`, and `i18n.test.ts`) verify analytical textbook accuracy down to `< 1e-6 mm` on thick-lens Lensmaker formulas, exact zero spherical/chromatic aberration on a `k = -1` parabolic mirror, physical MTF accuracy, retina-plane myopia correction (`RMS 1596 → 223 µm`), positive edge-thickness manufacturability across all 8 presets and optimized multi-element lenses, multi-element Explore stacking, and lossless classroom URL round-trips.
+All **88 automated Vitest checks across 8 suites** (`raytracer.test.ts`, `exploreBuilder.test.ts`, `io.test.ts`, `galleryFilter.test.ts`, `history.test.ts`, `k12.test.ts`, `walkthrough.test.ts`, and `i18n.test.ts`) verify analytical textbook accuracy down to `< 1e-6 mm` on thick-lens Lensmaker formulas, exact zero spherical/chromatic aberration on a `k = -1` parabolic mirror, physical MTF accuracy, retina-plane myopia correction (`RMS 1596 → 223 µm`), positive edge-thickness manufacturability across all 8 presets and optimized multi-element lenses, multi-element Explore stacking, gallery search & privacy-preserving anonymous publishing, and lossless classroom URL round-trips.
 
 ---
 
@@ -127,4 +127,4 @@ Because **all compute-heavy ray tracing, Spot Diagram sampling, Physical MTF eva
 
 ## Try OpticBench Yourself
 
-Open **https://opticbench.amplify.app** (or jump straight into the classroom view at **https://opticbench.amplify.app/?mode=explore**), drag the screen onto the emerald magnetic **Best Focus**, stack lenses in Explore Mode, or launch **DLS Auto-Optimize** in Engineer Mode to watch chromatic dispersion collapse in 11 milliseconds. Full source code, 74 Vitest physics & UX tests, and AWS Amplify Gen 3 infrastructure are open-sourced under MIT at **https://github.com/lezi1267/opticbench**.
+Open **https://opticbench.amplify.app** (or jump straight into the classroom view at **https://opticbench.amplify.app/?mode=explore**), drag the screen onto the emerald magnetic **Best Focus**, stack lenses in Explore Mode, or launch **DLS Auto-Optimize** in Engineer Mode to watch chromatic dispersion collapse in 11 milliseconds. Full source code, 88 Vitest physics & UX tests, and AWS Amplify Gen 3 infrastructure are open-sourced under MIT at **https://github.com/lezi1267/opticbench**.

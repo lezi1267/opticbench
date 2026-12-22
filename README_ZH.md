@@ -93,12 +93,13 @@
 
 ---
 
-## 自动化测试验证（`74/74` 全部通过）
+## 自动化测试验证（`88/88` 全部通过）
 
-运行 `pnpm test` 即可验证全部 **7 个测试套件（74 项自动化测试全部通过）**：
+运行 `pnpm test` 即可验证全部 **8 个测试套件（88 项自动化测试全部通过）**：
 - `raytracer.test.ts`（23 项）：厚透镜公式解析精度、抛物面镜零球差零色差、柯西阿贝数恒等式、Coddington 最佳弯曲 LM-DLS 自动发现、夫琅禾费消色差、物理 MTF、6 个实验关卡、屏后虚线裁剪、曲面矢高点选与 `MNEG`/`MNCA` 防碰撞审计。
 - `exploreBuilder.test.ts`（19 项）：探索模式多片叠加（凸/凹透镜/反光镜/卡塞格林副镜）、边缘厚度安全保护、元件删除与反射空间处理。
 - `io.test.ts`（15 项）：`/?mode=explore#s=...` 探索直达链接生成与解析、多片叠加光路无损编解码、中英文 PNG 导出底部参数图签格式化。
+- `galleryFilter.test.ts`（14 项）：社区方案库关键词/玻璃牌号联合搜索、分类筛选、最新/复刻排序及中英文匿名作者映射。
 - `history.test.ts`（7 项）：50 步有界撤销/重做栈与滑块连续拖拽合并策略。
 - `k12.test.ts`（4 项）、`walkthrough.test.ts`（4 项）、`i18n.test.ts`（2 项）：近视眼矫正模型、8 步引导状态机与中英文词条全覆盖校验。
 
@@ -113,7 +114,7 @@ git clone https://github.com/lezi1267/opticbench.git
 cd opticbench
 
 pnpm install --frozen-lockfile   # 安装依赖
-pnpm test                        # 运行全部 74 项自动化测试
+pnpm test                        # 运行全部 88 项自动化测试
 pnpm run typecheck               # TypeScript 严格类型检查
 pnpm run build                   # 生产环境打包（输出至 dist/）
 pnpm run dev                     # 启动本地开发服务（免配置直接可用本地沙盒模式）

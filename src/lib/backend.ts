@@ -245,6 +245,7 @@ export async function saveOpticalDesign(params: {
   title: string
   description: string
   isPublic: boolean
+  publishAnonymously?: boolean
   prescription: OpticalPrescription
   metrics: OpticalMetrics
   forkedFromId?: string | null
@@ -264,7 +265,9 @@ export async function saveOpticalDesign(params: {
     const { data, error } = await client
       .from('optical_designs')
       .insert({
-        author_name: params.user.name || params.user.email?.split('@')[0] || 'OpticBench Builder',
+        author_name: params.publishAnonymously
+          ? 'Anonymous Builder'
+          : params.user.name || params.user.email?.split('@')[0] || 'OpticBench Builder',
         slug,
         title: params.title.trim() || 'Untitled Lens',
         description: params.description.trim(),
@@ -290,7 +293,7 @@ export async function saveOpticalDesign(params: {
   const localDesign: StoredDesign = {
     id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     owner_id: 'local',
-    author_name: 'Local Builder',
+    author_name: params.publishAnonymously ? 'Anonymous Builder' : 'Local Builder',
     slug,
     title: params.title.trim() || 'Untitled Lens',
     description: params.description.trim(),

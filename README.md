@@ -130,7 +130,7 @@ flowchart LR
 
 ## Verified Optical Physics & UX Benchmarks (`pnpm test`)
 
-All optical physics, geometry manufacturability, MTF accuracy, Explore stacking, direct sharing/PNG footer formatting, undo/redo history, walkthrough state transitions, K-12 models, and bilingual localization are verified by **74/74 passing Vitest tests** across **7 test suites** (`src/optics/__tests__/`):
+All optical physics, geometry manufacturability, MTF accuracy, Explore stacking, Gallery search/anonymous publishing, direct sharing/PNG footer formatting, undo/redo history, walkthrough state transitions, K-12 models, and bilingual localization are verified by **88/88 passing Vitest tests** across **8 test suites** (`src/optics/__tests__/`):
 
 | Test Suite / Benchmark | Verification Target | OpticBench Result | Status |
 |---|---|---|:---:|
@@ -142,7 +142,7 @@ All optical physics, geometry manufacturability, MTF accuracy, Explore stacking,
 | Physical Diffraction & Polychromatic MTF | Exact circular aperture MTF at `50 lp/mm` | Matches analytical diffraction MTF & lens ordering | PASS |
 | MNEG / MNCA Geometry, Post-Screen & Hit-Testing | All 8 presets + optimized Cooke Triplet | Positive edge thickness, zero crossover, exact sag hit-test | PASS |
 | Explore Stacking (`exploreBuilder.test.ts` · 19 tests) | Up to 6 stacked lenses/mirrors + Cassegrain + removal | Positive edge guards & reflective-space handling | PASS |
-| Share URL, PNG Footer & Undo/Redo (`io.test.ts` · 15, `history.test.ts` · 7) | `/?mode=explore#s=...` round-trip, telemetry footer, 50-step stack | **7 test files · 74/74 tests passing** | PASS |
+| Share URL, Gallery Filter, PNG Footer & Undo/Redo (`io` · 15, `galleryFilter` · 14, `history` · 7) | `/?mode=explore#s=...` round-trip, glass/author search, anonymous display, 50-step stack | **8 test files · 88/88 tests passing** | PASS |
 
 ---
 
@@ -161,7 +161,7 @@ cd opticbench
 # Install dependencies cleanly via pnpm
 pnpm install --frozen-lockfile
 
-# Run all 74 optical physics, Explore, share/export, history, walkthrough & i18n tests
+# Run all 88 optical physics, Explore, Gallery, share/export, history, walkthrough & i18n tests
 pnpm test
 
 # Type-check & build production bundle (dist/)

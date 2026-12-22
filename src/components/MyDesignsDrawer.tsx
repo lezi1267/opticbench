@@ -14,7 +14,12 @@ interface MyDesignsDrawerProps {
   designs: StoredDesign[]
   snapshots: StoredSnapshot[]
   activeGhostId: string | number | null
-  onSaveDesign: (title: string, description: string, isPublic: boolean) => Promise<void>
+  onSaveDesign: (
+    title: string,
+    description: string,
+    isPublic: boolean,
+    publishAnonymously: boolean
+  ) => Promise<void>
   onLoadDesign: (design: StoredDesign) => void
   onTogglePublic: (design: StoredDesign) => Promise<void>
   onDeleteDesign: (design: StoredDesign) => Promise<void>
@@ -45,6 +50,7 @@ export function MyDesignsDrawer({
   const [title, setTitle] = useState(defaultTitle)
   const [description, setDescription] = useState('')
   const [isPublic, setIsPublic] = useState(false)
+  const [publishAnonymously, setPublishAnonymously] = useState(false)
   const [saving, setSaving] = useState(false)
   const t = COPY[locale]
   const cloudConfigured = isCloudBackendConfigured()
@@ -70,8 +76,9 @@ export function MyDesignsDrawer({
     e.preventDefault()
     setSaving(true)
     try {
-      await onSaveDesign(title.trim() || defaultTitle, description.trim(), isPublic)
+      await onSaveDesign(title.trim() || defaultTitle, description.trim(), isPublic, isPublic && publishAnonymously)
       setDescription('')
+      setPublishAnonymously(false)
     } finally {
       setSaving(false)
     }
@@ -140,11 +147,29 @@ export function MyDesignsDrawer({
               <input
                 type="checkbox"
                 checked={isPublic}
-                onChange={(e) => setIsPublic(e.target.checked)}
+                onChange={(e) => {
+                  setIsPublic(e.target.checked)
+                  if (!e.target.checked) setPublishAnonymously(false)
+                }}
                 className="accent-[var(--accent-vermilion)]"
               />
               <span>{t.drawer.makePublic}</span>
             </label>
+            {isPublic && (
+              <label className="ml-5 flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <input
+                  type="checkbox"
+                  checked={publishAnonymously}
+                  onChange={(e) => setPublishAnonymously(e.target.checked)}
+                  className="accent-[var(--accent-vermilion)]"
+                />
+                <span>
+                  {locale === 'zh'
+                    ? '匿名发布（公开显示为「匿名作者」，隐藏昵称）'
+                    : 'Publish anonymously (display as "Anonymous Builder")'}
+                </span>
+              </label>
+            )}
             <button
               type="submit"
               disabled={saving}

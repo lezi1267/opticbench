@@ -876,12 +876,18 @@ export default function App() {
     navigateTab('workbench')
   }
 
-  const handleSaveDesign = async (title: string, description: string, isPublic: boolean) => {
+  const handleSaveDesign = async (
+    title: string,
+    description: string,
+    isPublic: boolean,
+    publishAnonymously: boolean
+  ) => {
     const res = await saveOpticalDesign({
       user,
       title,
       description,
       isPublic,
+      publishAnonymously,
       prescription: { ...prescription, title, description },
       metrics: analysis.metrics
     })
