@@ -55,6 +55,15 @@ export function MyDesignsDrawer({
     }
   }, [open, currentPrescription.id, defaultTitle])
 
+  useEffect(() => {
+    if (!open) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, onClose])
+
   if (!open) return null
 
   const handleSave = async (e: React.FormEvent) => {
@@ -69,7 +78,15 @@ export function MyDesignsDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.drawer.title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      className="fixed inset-0 z-50 flex justify-end bg-black/40"
+    >
       <div
         className="flex h-full w-full max-w-md flex-col border-l border-[var(--border-strong)] bg-[var(--bg-panel)] animate-reveal"
         style={{ boxShadow: 'var(--shadow-popover)' }}
@@ -79,6 +96,7 @@ export function MyDesignsDrawer({
           <button
             type="button"
             onClick={onClose}
+            aria-label={locale === 'zh' ? '关闭我的方案抽屉' : 'Close saved designs drawer'}
             className="p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />

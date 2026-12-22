@@ -532,7 +532,7 @@ function MtfView({
   const padL = 38
   const padR = 14
   const padT = 12
-  const padB = 24
+  const padB = 30
   const plotW = width - padL - padR
   const plotH = height - padT - padB
 
@@ -588,7 +588,7 @@ function MtfView({
             />
             <text
               x={xOf(xt)}
-              y={height - 10}
+              y={height - 16}
               textAnchor="middle"
               fontSize="8.5"
               fontFamily="JetBrains Mono, monospace"
@@ -600,9 +600,9 @@ function MtfView({
         ))}
 
         <text
-          x={width - padR}
-          y={height - 2}
-          textAnchor="end"
+          x={padL + plotW / 2}
+          y={height - 4}
+          textAnchor="middle"
           fontSize="8"
           fontFamily="JetBrains Mono, monospace"
           fill={isDark ? '#827D72' : '#70757B'}
@@ -842,13 +842,23 @@ function AbbeMapView({
   const height = 148
   const padL = 44
   const padR = 16
-  const padT = 14
+  const padT = 18
   const padB = 22
 
   const xOf = (vd: number) => padL + ((100 - vd) / (100 - 20)) * (width - padL - padR)
   const yOf = (nd: number) => padT + ((1.9 - nd) / (1.9 - 1.4)) * (height - padT - padB)
 
   const hoveredEntry = glasses.find((g) => g.id === hovered)
+  const activeEntry = glasses.find((g) => g.id === activeGlassId)
+  const detailEntry = hoveredEntry ?? activeEntry ?? null
+  const activeSurface = prescription.surfaces[selectedSurfaceIndex] ?? prescription.surfaces[0]
+  const categoryLabel = (category: string): string => {
+    if (category === 'flint') return locale === 'zh' ? '火石' : 'Flint'
+    if (category === 'ed') return 'ED'
+    if (category === 'crown') return locale === 'zh' ? '冕牌' : 'Crown'
+    if (category === 'polymer') return locale === 'zh' ? '树脂' : 'Polymer'
+    return category
+  }
 
   return (
     <div className="flex h-full items-center gap-4">
@@ -901,10 +911,10 @@ function AbbeMapView({
           </g>
         ))}
 
-        <text x={padL + 8} y={padT + 11} fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
+        <text x={padL + 8} y={11} fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
           {locale === 'zh' ? '冕牌 / 萤石 ED' : 'CROWN / ED'}
         </text>
-        <text x={width - padR - 8} y={padT + 11} textAnchor="end" fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
+        <text x={width - padR - 8} y={11} textAnchor="end" fontSize="8.5" fill={isDark ? '#827D72' : '#70757B'}>
           {locale === 'zh' ? '火石玻璃' : 'FLINT'}
         </text>
 
@@ -1012,33 +1022,77 @@ function AbbeMapView({
           })}
       </svg>
 
-      <div className="hidden w-48 shrink-0 flex-col justify-center text-xs lg:flex">
-        {hoveredEntry ? (
+      <div className="hidden min-w-[210px] max-w-[300px] flex-1 flex-col justify-center border border-[var(--border-subtle)] bg-[var(--bg-bench)] px-3 py-2 text-xs lg:flex">
+        {detailEntry ? (
           <>
-            <div className="font-mono-num text-sm font-semibold text-[var(--text-primary)]">
-              {localizeMaterialName(hoveredEntry.id, locale)}
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className={`font-mono-num text-[9.5px] font-semibold uppercase tracking-wider ${
+                  hoveredEntry ? 'text-[var(--accent-vermilion)]' : 'text-[var(--text-muted)]'
+                }`}
+              >
+                {hoveredEntry
+                  ? locale === 'zh'
+                    ? '悬停预览'
+                    : 'Hover Preview'
+                  : locale === 'zh'
+                    ? `当前面 #${selectedSurfaceIndex + 1}`
+                    : `Surface #${selectedSurfaceIndex + 1}`}
+              </span>
+              <span
+                className={`shrink-0 border px-1.5 py-0.5 text-[9.5px] font-semibold ${
+                  detailEntry.category === 'flint'
+                    ? 'border-[var(--accent-amber)] text-[var(--accent-amber)]'
+                    : detailEntry.category === 'ed'
+                      ? 'border-[var(--accent-emerald)] text-[var(--accent-emerald)]'
+                      : 'border-[var(--border-strong)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {categoryLabel(detailEntry.category)}
+              </span>
             </div>
-            <div className="font-mono-num mt-1 text-[11px] font-medium text-[var(--accent-vermilion)]">
-              n<sub>d</sub> = {hoveredEntry.nd.toFixed(5)} · V<sub>d</sub> = {hoveredEntry.vd.toFixed(2)}
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-mono-num text-[13px] font-semibold text-[var(--text-primary)]">
+                {localizeMaterialName(detailEntry.id, locale)}
+              </span>
+              <span className="font-mono-num text-[10.5px] font-medium text-[var(--accent-vermilion)]">
+                n<sub>d</sub> {detailEntry.nd.toFixed(5)} · V<sub>d</sub> {detailEntry.vd.toFixed(2)}
+              </span>
             </div>
-            <p className="mt-1 text-[11px] leading-snug text-[var(--text-secondary)]">
-              {locale === 'zh' ? hoveredEntry.descriptionZh : hoveredEntry.description}
+            <p className="mt-0.5 line-clamp-2 text-[10.5px] leading-snug text-[var(--text-secondary)]">
+              {locale === 'zh' ? detailEntry.descriptionZh : detailEntry.description}
             </p>
+            <div className="mt-1 text-[10px] leading-snug text-[var(--text-muted)]">
+              {locale === 'zh'
+                ? `点击任意节点替换表面 #${selectedSurfaceIndex + 1}`
+                : `Click any node to assign to Surface #${selectedSurfaceIndex + 1}`}
+            </div>
           </>
         ) : (
-          <div className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-            {locale === 'zh' ? (
-              <>
-                将鼠标悬停在肖特阿贝玻璃图上的任意节点可查看折射率 n<sub>d</sub> 与阿贝数 V<sub>d</sub>
-                ；点击节点即可直接分配给表面 #{selectedSurfaceIndex + 1}。
-              </>
-            ) : (
-              <>
-                Hover a glass on the Schott-style Abbe diagram to inspect n<sub>d</sub> &amp; V<sub>d</sub>. Click any
-                point to assign directly to Surface #{selectedSurfaceIndex + 1}.
-              </>
-            )}
-          </div>
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono-num text-[9.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                {locale === 'zh' ? `当前面 #${selectedSurfaceIndex + 1}` : `Surface #${selectedSurfaceIndex + 1}`}
+              </span>
+            </div>
+            <div className="mt-1 font-mono-num text-[13px] font-semibold text-[var(--text-primary)]">
+              {activeSurface
+                ? localizeMaterialName(activeSurface.material, locale, activeSurface.customNd)
+                : locale === 'zh'
+                  ? '空气'
+                  : 'Air'}
+            </div>
+            <p className="mt-1 text-[10.5px] leading-snug text-[var(--text-muted)]">
+              {locale === 'zh' ? (
+                <>悬停查看折射率与色散；点击任意节点替换表面 #{selectedSurfaceIndex + 1}</>
+              ) : (
+                <>
+                  Hover a node to inspect n<sub>d</sub> &amp; V<sub>d</sub>; click any node to assign to Surface #
+                  {selectedSurfaceIndex + 1}
+                </>
+              )}
+            </p>
+          </>
         )}
       </div>
     </div>

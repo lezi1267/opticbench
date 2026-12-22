@@ -128,6 +128,47 @@ export function surfaceSag(radius: number | null, conic: number, r: number): num
   return (c * r * r) / (1 + Math.sqrt(disc))
 }
 
+export interface FindHitOpticalSurfaceParams {
+  worldZ: number
+  worldY: number
+  surfaces: OpticalSurface[]
+  surfaceZ: number[]
+  zToleranceMm: number
+  yPaddingMm?: number
+}
+
+/**
+ * Screen-space hit test against sag-aware optical surfaces.
+ * For each surface, compares the pointer's world Z with the actual sagged surface Z at the
+ * pointer's clamped radial height so curved lenses and parabolic mirrors can be clicked near their rim.
+ * Returns the closest surface index within zToleranceMm, or -1. Ties resolve to the earlier surface.
+ */
+export function findHitOpticalSurface(params: FindHitOpticalSurfaceParams): number {
+  const { worldZ, worldY, surfaces, surfaceZ, zToleranceMm, yPaddingMm = 0 } = params
+  if (!Number.isFinite(worldZ) || !Number.isFinite(worldY) || !Number.isFinite(zToleranceMm)) return -1
+
+  let bestIdx = -1
+  let bestDist = Infinity
+
+  for (let i = 0; i < surfaces.length; i++) {
+    const s = surfaces[i]
+    const zVertex = surfaceZ[i]
+    if (zVertex === undefined || !Number.isFinite(zVertex)) continue
+    if (Math.abs(worldY) > s.semiDiameter + yPaddingMm) continue
+    const clampedY = Math.min(Math.abs(worldY), s.semiDiameter)
+    const sag = surfaceSag(s.radius, s.conic, clampedY) ?? 0
+    const surfZAtY = zVertex + sag
+    const dist = Math.abs(worldZ - surfZAtY)
+    if (dist > zToleranceMm) continue
+    if (dist < bestDist - 1e-12) {
+      bestDist = dist
+      bestIdx = i
+    }
+  }
+
+  return bestIdx
+}
+
 function normalize3(v: Vec3): Vec3 {
   const len = Math.hypot(v.x, v.y, v.z)
   if (len < EPS) return { x: 0, y: 0, z: 1 }

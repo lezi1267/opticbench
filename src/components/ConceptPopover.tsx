@@ -29,7 +29,7 @@ export function ConceptPopover({ activeConcept, onSelectConcept, locale }: Conce
     <div
       role="dialog"
       aria-label={isZh ? concept.termZh : concept.term}
-      className="fixed bottom-4 left-4 z-50 max-h-[calc(100vh-5rem)] w-[min(92vw,420px)] overflow-y-auto border border-[var(--border-strong)] bg-[var(--bg-panel)] p-4 animate-reveal lg:left-[66px]"
+      className="fixed bottom-4 left-4 z-40 max-h-[calc(100vh-5rem)] w-[min(92vw,420px)] overflow-y-auto border border-[var(--border-strong)] bg-[var(--bg-panel)] p-4 animate-reveal lg:left-[66px]"
       style={{ boxShadow: 'var(--shadow-popover)' }}
     >
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-2.5">

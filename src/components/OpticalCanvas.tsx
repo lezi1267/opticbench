@@ -1,8 +1,20 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Crosshair, Eye, EyeOff, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { COPY, Locale, localizeMaterialName, localizeSurfaceLabel, localizeWavelengthLabel } from '../i18n'
+import {
+  ExploreOpticalElement,
+  findSelectedExploreElement,
+  listExploreElements
+} from '../optics/exploreBuilder'
 import { getGlassEntry, isGlassMedium } from '../optics/glasses'
-import { auditLensGeometry, computeDraggedImageThickness, computePostScreenRayEnd, surfaceSag } from '../optics/raytracer'
+import { formatExportPlateFooter } from '../optics/io'
+import {
+  auditLensGeometry,
+  computeDraggedImageThickness,
+  computePostScreenRayEnd,
+  findHitOpticalSurface,
+  surfaceSag
+} from '../optics/raytracer'
 import { OpticalPrescription, SystemAnalysis, WAVELENGTHS, WAVELENGTH_ORDER, getFieldColor } from '../optics/types'
 
 export interface OpticalCanvasHandle {
@@ -20,18 +32,50 @@ interface OpticalCanvasProps {
   showPostScreenRays?: boolean
   onTogglePostScreenRays?: () => void
   onChangeImageDistance?: (nextThickness: number) => void
+  onImageDragStart?: () => void
   selectedSurfaceIndex: number
   onSelectSurface: (index: number) => void
   onUserZoomFocus?: () => void
   imagePlaneLabel?: string
   theme: 'dark' | 'light'
   locale: Locale
+  /** 'surface' (default, Engineering Workbench) or 'element' (Explore Mode whole-element highlight) */
+  selectionMode?: 'surface' | 'element'
 }
 
 interface Camera {
   centerZ: number
   centerY: number
   pxPerMm: number
+}
+
+function getExploreElementKindLabel(kind: ExploreOpticalElement['kind'], isZh: boolean): string {
+  switch (kind) {
+    case 'convex':
+      return isZh ? '凸透镜' : 'Convex'
+    case 'concave':
+      return isZh ? '凹透镜' : 'Concave'
+    case 'flat':
+      return isZh ? '平面镜片' : 'Flat Lens'
+    case 'doublet':
+      return isZh ? '双合镜' : 'Doublet'
+    case 'mirror':
+      return isZh ? '反光镜' : 'Mirror'
+  }
+}
+
+function getBestFocusWorldZ(prescription: OpticalPrescription, analysis: SystemAnalysis): number | null {
+  const lastSurfaceZ = analysis.surfaceZ[prescription.surfaces.length - 1]
+  const bestThick = analysis.metrics.bestFocusThickness
+  if (
+    lastSurfaceZ !== undefined &&
+    Number.isFinite(lastSurfaceZ) &&
+    bestThick !== null &&
+    Number.isFinite(bestThick)
+  ) {
+    return lastSurfaceZ + bestThick
+  }
+  return analysis.metrics.paraxialFocusZ
 }
 
 function computeFitCamera(
@@ -61,6 +105,18 @@ function computeFitCamera(
     }
   }
 
+  // Keep a defocused best-focus caret (e.g. Lab 1 or spherical aberration) inside the fit frame
+  const focusZ = getBestFocusWorldZ(prescription, analysis)
+  if (
+    focusZ !== null &&
+    Number.isFinite(focusZ) &&
+    Math.abs(focusZ) < 1500 &&
+    Math.abs(focusZ - analysis.metrics.imagePlaneZ) < 150
+  ) {
+    minZ = Math.min(minZ, focusZ - 14)
+    maxZ = Math.max(maxZ, focusZ + 14)
+  }
+
   const spanZ = Math.max(30, maxZ - minZ)
   const spanY = Math.max(24, maxY * 2.25)
   const padW = Math.max(120, width - 72)
@@ -84,12 +140,14 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     showPostScreenRays: showPostScreenRaysProp,
     onTogglePostScreenRays,
     onChangeImageDistance,
+    onImageDragStart,
     selectedSurfaceIndex,
     onSelectSurface,
     onUserZoomFocus,
     imagePlaneLabel = 'IMG',
     theme,
-    locale
+    locale,
+    selectionMode = 'surface'
   },
   ref
 ) {
@@ -100,6 +158,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
   const [userManipulated, setUserManipulated] = useState(false)
   const [cursorMm, setCursorMm] = useState<{ z: number; y: number } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [hoveredSurfaceIndex, setHoveredSurfaceIndex] = useState<number | null>(null)
   const [isHoveringImgPlane, setIsHoveringImgPlane] = useState(false)
   const [isDraggingImgPlane, setIsDraggingImgPlane] = useState(false)
   const [snappedToFocus, setSnappedToFocus] = useState(false)
@@ -181,14 +240,152 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     setUserManipulated(false)
   }, [prescription.id])
 
+  // Clear stale image-plane hover highlight whenever the image plane moves (e.g. after Auto-Focus or drag)
+  useEffect(() => {
+    if (!isDraggingImgPlane) setIsHoveringImgPlane(false)
+  }, [analysis.metrics.imagePlaneZ, isDraggingImgPlane])
+
   useImperativeHandle(
     ref,
     () => ({
-      exportPng: () => canvasRef.current?.toDataURL('image/png') ?? null,
+      exportPng: () => {
+        const canvas = canvasRef.current
+        if (!canvas) return null
+        const fallback = () => canvas.toDataURL('image/png')
+        const dpr = size.width > 0 ? canvas.width / size.width : 1
+        const footerDeviceH = Math.round(56 * dpr)
+        const out = document.createElement('canvas')
+        out.width = canvas.width
+        out.height = canvas.height + footerDeviceH
+        const ctx = out.getContext('2d')
+        if (!ctx) return fallback()
+
+        ctx.drawImage(canvas, 0, 0)
+
+        const isDark = theme === 'dark'
+        const palette = isDark
+          ? {
+              footer: '#151E29',
+              border: '#2A3646',
+              primary: '#EEF2F6',
+              secondary: '#9FB0C3',
+              badgeBg: '#243447',
+              badgeText: '#EEF2F6'
+            }
+          : {
+              footer: '#ECE6DA',
+              border: '#C8C0AE',
+              primary: '#182230',
+              secondary: '#4A5568',
+              badgeBg: '#15293E',
+              badgeText: '#F5F2EB'
+            }
+        const mode = selectionMode === 'element' ? 'explore' : 'workbench'
+        const plate = formatExportPlateFooter(prescription, analysis.metrics, locale, mode)
+
+        const widthCss = out.width / dpr
+        const canvasCssH = canvas.height / dpr
+        const footerCssH = (out.height - canvas.height) / dpr
+        const padX = Math.max(8, Math.min(14, widthCss * 0.04))
+        const availableW = Math.max(0, widthCss - padX * 2)
+        const titleFont = '600 13px "Spectral", Georgia, "Times New Roman", serif'
+        const badgeFont = '700 9.5px "JetBrains Mono", ui-monospace, monospace'
+        const brandFont = '500 9.5px "JetBrains Mono", ui-monospace, monospace'
+        const metricsFont = '500 10.5px "JetBrains Mono", ui-monospace, monospace'
+
+        const fitText = (text: string, maxWidth: number): string => {
+          if (maxWidth <= 0) return ''
+          if (ctx.measureText(text).width <= maxWidth) return text
+          const ellipsis = '…'
+          let lo = 0
+          let hi = text.length
+          while (lo < hi) {
+            const mid = Math.ceil((lo + hi) / 2)
+            if (ctx.measureText(text.slice(0, mid) + ellipsis).width <= maxWidth) lo = mid
+            else hi = mid - 1
+          }
+          return lo > 0 ? `${text.slice(0, lo)}${ellipsis}` : ''
+        }
+
+        ctx.save()
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+        ctx.fillStyle = palette.footer
+        ctx.fillRect(0, canvasCssH, widthCss, footerCssH)
+
+        ctx.strokeStyle = palette.border
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(0, canvasCssH + 0.5)
+        ctx.lineTo(widthCss, canvasCssH + 0.5)
+        ctx.stroke()
+
+        const row1Baseline = canvasCssH + 21
+        const row2Baseline = canvasCssH + 42
+        ctx.textBaseline = 'alphabetic'
+        ctx.textAlign = 'left'
+
+        ctx.font = badgeFont
+        const badgeTextW = ctx.measureText(plate.modeBadge).width
+        const badgeW = badgeTextW + 12
+        const badgeH = 17
+        const badgeGap = 8
+
+        ctx.font = brandFont
+        const brandW = ctx.measureText(plate.brandLine).width
+        let rightReserve = brandW + 14 <= availableW ? brandW + 14 : 0
+
+        ctx.font = titleFont
+        let titleMaxW = availableW - rightReserve - badgeW - badgeGap
+        if (titleMaxW < 48 && rightReserve > 0) {
+          rightReserve = 0
+          titleMaxW = availableW - badgeW - badgeGap
+        }
+        const showBadge = titleMaxW >= 24
+        if (!showBadge) {
+          titleMaxW = availableW - rightReserve
+        }
+        const titleText = fitText(plate.titleLine, Math.max(0, titleMaxW))
+        const titleW = ctx.measureText(titleText).width
+        ctx.fillStyle = palette.primary
+        ctx.fillText(titleText, padX, row1Baseline)
+
+        if (showBadge) {
+          const badgeX = Math.min(padX + titleW + badgeGap, widthCss - padX - rightReserve - badgeW)
+          const badgeY = row1Baseline - 14
+          if (badgeX >= padX) {
+            ctx.fillStyle = palette.badgeBg
+            ctx.beginPath()
+            if (typeof ctx.roundRect === 'function') {
+              ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 3)
+            } else {
+              ctx.rect(badgeX, badgeY, badgeW, badgeH)
+            }
+            ctx.fill()
+            ctx.font = badgeFont
+            ctx.fillStyle = palette.badgeText
+            ctx.fillText(plate.modeBadge, badgeX + 6, row1Baseline - 1.5)
+          }
+        }
+
+        if (rightReserve > 0) {
+          ctx.font = brandFont
+          ctx.fillStyle = palette.secondary
+          ctx.textAlign = 'right'
+          ctx.fillText(plate.brandLine, widthCss - padX, row1Baseline)
+          ctx.textAlign = 'left'
+        }
+
+        ctx.font = metricsFont
+        ctx.fillStyle = palette.secondary
+        ctx.fillText(fitText(plate.metricsLine, availableW), padX, row2Baseline)
+        ctx.restore()
+
+        return out.toDataURL('image/png')
+      },
       fitView,
       zoomToFocus
     }),
-    [fitView, zoomToFocus]
+    [fitView, zoomToFocus, prescription, analysis.metrics, theme, locale, selectionMode, size.width]
   )
 
   const worldToScreen = useCallback(
@@ -218,6 +415,19 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const isDark = theme === 'dark'
+    const exploreElements = selectionMode === 'element' ? listExploreElements(prescription.surfaces) : []
+    const selectedExploreElement =
+      selectionMode === 'element'
+        ? findSelectedExploreElement(exploreElements, selectedSurfaceIndex)
+        : null
+    const hoveredExploreElement =
+      selectionMode === 'element' && hoveredSurfaceIndex !== null
+        ? exploreElements.find(
+            (el) =>
+              hoveredSurfaceIndex >= el.startSurfaceIndex &&
+              hoveredSurfaceIndex <= el.endSurfaceIndex
+          ) ?? null
+        : null
 
     // 1. Archival Vellum or Warm Anodized Ground
     ctx.fillStyle = isDark ? '#141412' : '#F5F2EB'
@@ -288,6 +498,65 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         }
       }
       return pts
+    }
+
+    // Unified outer closed outline for an Explore element: singlet or cemented doublet/triplet.
+    // Traces the first surface forward and the last surface backward, closing both rims.
+    const buildExploreElementPath = (el: ExploreOpticalElement): Path2D | null => {
+      if (el.kind === 'mirror') {
+        const s = prescription.surfaces[el.startSurfaceIndex]
+        if (!s) return null
+        const pts = sampleSurface(el.startSurfaceIndex, s.semiDiameter)
+        if (pts.length < 2) return null
+        const path = new Path2D()
+        pts.forEach((pt, idxPt) => {
+          const sp = worldToScreen(pt.z, pt.y)
+          if (idxPt === 0) path.moveTo(sp.sx, sp.sy)
+          else path.lineTo(sp.sx, sp.sy)
+        })
+        return path
+      }
+      const startS = prescription.surfaces[el.startSurfaceIndex]
+      const endS = prescription.surfaces[el.endSurfaceIndex]
+      if (!startS || !endS) return null
+      const rimY = Math.max(startS.semiDiameter, endS.semiDiameter)
+      const frontPts = sampleSurface(el.startSurfaceIndex, Math.min(rimY, startS.semiDiameter))
+      const backPts = sampleSurface(el.endSurfaceIndex, Math.min(rimY, endS.semiDiameter))
+      if (frontPts.length < 2 || backPts.length < 2) return null
+      const path = new Path2D()
+      const p0 = worldToScreen(frontPts[0].z, frontPts[0].y)
+      path.moveTo(p0.sx, p0.sy)
+      for (let k = 1; k < frontPts.length; k++) {
+        const p = worldToScreen(frontPts[k].z, frontPts[k].y)
+        path.lineTo(p.sx, p.sy)
+      }
+      for (let k = backPts.length - 1; k >= 0; k--) {
+        const p = worldToScreen(backPts[k].z, backPts[k].y)
+        path.lineTo(p.sx, p.sy)
+      }
+      path.closePath()
+      return path
+    }
+
+    const getExploreElementTopRim = (el: ExploreOpticalElement): { sx: number; sy: number } | null => {
+      if (el.kind === 'mirror') {
+        const s = prescription.surfaces[el.startSurfaceIndex]
+        if (!s) return null
+        const pts = sampleSurface(el.startSurfaceIndex, s.semiDiameter)
+        if (pts.length === 0) return null
+        const topPt = pts[pts.length - 1]
+        return worldToScreen(topPt.z, topPt.y)
+      }
+      const startS = prescription.surfaces[el.startSurfaceIndex]
+      const endS = prescription.surfaces[el.endSurfaceIndex]
+      if (!startS || !endS) return null
+      const rimY = Math.max(startS.semiDiameter, endS.semiDiameter)
+      const frontPts = sampleSurface(el.startSurfaceIndex, Math.min(rimY, startS.semiDiameter))
+      const backPts = sampleSurface(el.endSurfaceIndex, Math.min(rimY, endS.semiDiameter))
+      if (frontPts.length === 0 || backPts.length === 0) return null
+      const topFront = worldToScreen(frontPts[frontPts.length - 1].z, frontPts[frontPts.length - 1].y)
+      const topBack = worldToScreen(backPts[backPts.length - 1].z, backPts[backPts.length - 1].y)
+      return { sx: (topFront.sx + topBack.sx) / 2, sy: Math.min(topFront.sy, topBack.sy) }
     }
 
     // 4. Draw Glass Lens Elements with ISO 10110 optical blueprint diagonal cross-hatching
@@ -393,7 +662,9 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
           const nextIsGlass = i + 1 < prescription.surfaces.length && isGlassMedium(prescription.surfaces[i + 1].material)
           const midTop = worldToScreen((topFront.z + topBack.z) / 2, Math.max(topFront.y, topBack.y))
           const labelX = prevIsGlass ? midTop.sx + 22 : nextIsGlass ? midTop.sx - 22 : midTop.sx
-          const labelY = prevIsGlass ? midTop.sy - 21 : midTop.sy - 8
+          const hasTopStop = Boolean(s.isStop || next.isStop)
+          const baseOffset = prevIsGlass ? (hasTopStop ? 28 : 22) : hasTopStop ? 21 : 10
+          const labelY = Math.max(54, midTop.sy - baseOffset)
           ctx.fillStyle = isDark ? '#B4AFA3' : '#2C3540'
           ctx.font = '600 10px "JetBrains Mono", monospace'
           ctx.textAlign = 'center'
@@ -401,6 +672,11 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
             s.material === 'CUSTOM'
               ? `n=${(s.customNd ?? 1.52).toFixed(2)}`
               : localizeMaterialName(s.material, locale)
+          // Canvas-matched halo keeps grid lines and ray curves from cutting through the label
+          ctx.strokeStyle = isDark ? 'rgba(20, 20, 18, 0.88)' : 'rgba(245, 242, 235, 0.92)'
+          ctx.lineWidth = 3
+          ctx.lineJoin = 'round'
+          ctx.strokeText(label, labelX, labelY)
           ctx.fillText(label, labelX, labelY)
           ctx.restore()
         }
@@ -444,10 +720,57 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       }
     }
 
-    // 5. Highlight Selected Surface (High-Contrast Archival Plum/Orchid Vernier so it never clashes with red C-line!) & Aperture Stop Blades
+    // 5. Highlight Selected Surface (Workbench) or Whole Element (Explore) & Aperture Stop Blades
+    const elementHighlightColor = isDark ? '#F080C0' : '#8B1E6B'
+    const elementFillColor = isDark ? 'rgba(240, 128, 192, 0.08)' : 'rgba(139, 30, 107, 0.06)'
+    const elementHaloColor = isDark ? 'rgba(20, 20, 18, 0.72)' : 'rgba(245, 242, 235, 0.85)'
+    if (selectionMode === 'element') {
+      if (selectedExploreElement) {
+        const selectedPath = buildExploreElementPath(selectedExploreElement)
+        if (selectedPath) {
+          ctx.save()
+          if (selectedExploreElement.kind === 'mirror') {
+            ctx.lineCap = 'round'
+            ctx.lineJoin = 'round'
+            ctx.strokeStyle = elementHaloColor
+            ctx.lineWidth = 4.5
+            ctx.stroke(selectedPath)
+            ctx.strokeStyle = elementHighlightColor
+            ctx.lineWidth = 2.2
+            ctx.stroke(selectedPath)
+          } else {
+            ctx.fillStyle = elementFillColor
+            ctx.fill(selectedPath)
+            ctx.lineJoin = 'round'
+            ctx.strokeStyle = elementHighlightColor
+            ctx.lineWidth = 1.9
+            ctx.stroke(selectedPath)
+          }
+          ctx.restore()
+        }
+      }
+
+      if (
+        hoveredExploreElement &&
+        hoveredExploreElement.elementIndex !== selectedExploreElement?.elementIndex
+      ) {
+        const hoverPath = buildExploreElementPath(hoveredExploreElement)
+        if (hoverPath) {
+          ctx.save()
+          ctx.lineCap = 'round'
+          ctx.lineJoin = 'round'
+          ctx.setLineDash([4, 2.5])
+          ctx.strokeStyle = isDark ? 'rgba(240, 128, 192, 0.92)' : 'rgba(139, 30, 107, 0.88)'
+          ctx.lineWidth = 1.4
+          ctx.stroke(hoverPath)
+          ctx.restore()
+        }
+      }
+    }
+
     prescription.surfaces.forEach((s, idx) => {
       const pts = sampleSurface(idx, s.semiDiameter)
-      if (idx === selectedSurfaceIndex && pts.length >= 2) {
+      if (selectionMode === 'surface' && idx === selectedSurfaceIndex && pts.length >= 2) {
         ctx.save()
         ctx.beginPath()
         pts.forEach((pt, pIdx) => {
@@ -462,6 +785,52 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
         ctx.strokeStyle = isDark ? '#F080C0' : '#8B1E6B'
         ctx.lineWidth = 2.6
         ctx.stroke()
+        ctx.restore()
+      }
+
+      if (
+        selectionMode === 'surface' &&
+        idx === hoveredSurfaceIndex &&
+        idx !== selectedSurfaceIndex &&
+        pts.length >= 2
+      ) {
+        ctx.save()
+        ctx.beginPath()
+        pts.forEach((pt, pIdx) => {
+          const sp = worldToScreen(pt.z, pt.y)
+          if (pIdx === 0) ctx.moveTo(sp.sx, sp.sy)
+          else ctx.lineTo(sp.sx, sp.sy)
+        })
+        ctx.strokeStyle = isDark ? 'rgba(20, 20, 18, 0.65)' : 'rgba(245, 242, 235, 0.75)'
+        ctx.lineWidth = 4.2
+        ctx.stroke()
+        ctx.setLineDash([4, 2.5])
+        ctx.strokeStyle = isDark ? 'rgba(240, 128, 192, 0.9)' : 'rgba(139, 30, 107, 0.85)'
+        ctx.lineWidth = 1.6
+        ctx.stroke()
+        ctx.restore()
+      }
+
+      if (selectionMode === 'surface' && idx === hoveredSurfaceIndex && pts.length >= 2) {
+        const topPt = pts[pts.length - 1]
+        const topSp = worldToScreen(topPt.z, topPt.y)
+        const surfaceLabel = localizeSurfaceLabel(s.label, locale)
+        const radiusText = s.radius === null ? '∞' : s.radius.toFixed(1)
+        const badgeText = `#${idx + 1} ${surfaceLabel} · R ${radiusText}`
+        ctx.save()
+        ctx.font = '600 9.5px "JetBrains Mono", monospace'
+        const bw = ctx.measureText(badgeText).width + 12
+        const bh = 18
+        const bx = Math.max(8, Math.min(size.width - bw - 8, topSp.sx - bw / 2))
+        const by = Math.max(44, Math.min(size.height - bh - 8, topSp.sy - bh - 8))
+        ctx.fillStyle = isDark ? 'rgba(20, 20, 18, 0.94)' : 'rgba(250, 248, 243, 0.96)'
+        ctx.strokeStyle = isDark ? '#F080C0' : '#8B1E6B'
+        ctx.lineWidth = 1
+        ctx.fillRect(bx, by, bw, bh)
+        ctx.strokeRect(bx, by, bw, bh)
+        ctx.fillStyle = isDark ? '#EFECE4' : '#171A1C'
+        ctx.textAlign = 'left'
+        ctx.fillText(badgeText, bx + 6, by + 12.5)
         ctx.restore()
       }
 
@@ -589,30 +958,14 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       ctx.textAlign = 'left'
       ctx.fillText(badgeText, bx + 7, by + 13.5)
     }
-
-    if (analysis.metrics.paraxialFocusZ !== null) {
-      const fPt = worldToScreen(analysis.metrics.paraxialFocusZ, 0)
-      ctx.fillStyle = isDark ? '#E2A028' : '#C2412D'
-      ctx.beginPath()
-      ctx.moveTo(fPt.sx, fPt.sy + 3)
-      ctx.lineTo(fPt.sx - 4.5, fPt.sy + 11)
-      ctx.lineTo(fPt.sx + 4.5, fPt.sy + 11)
-      ctx.closePath()
-      ctx.fill()
-      if (imgInteractive) {
-        ctx.font = '700 9px "JetBrains Mono", monospace'
-        ctx.textAlign = 'center'
-        ctx.fillText("F'", fPt.sx, fPt.sy + 21)
-      }
-    }
     ctx.restore()
 
     // 7. Ghost Baseline Rays (Before/After Snapshot Overlay)
     if (showGhost && ghostAnalysis) {
       ctx.save()
-      ctx.strokeStyle = isDark ? 'rgba(180, 175, 163, 0.34)' : 'rgba(23, 26, 28, 0.25)'
-      ctx.setLineDash([4, 4])
-      ctx.lineWidth = 1.15
+      ctx.strokeStyle = isDark ? 'rgba(215, 208, 194, 0.48)' : 'rgba(21, 41, 62, 0.36)'
+      ctx.setLineDash([5, 4])
+      ctx.lineWidth = 1.3
       for (const ray of ghostAnalysis.rays2D) {
         if (ray.points.length < 2) continue
         ctx.beginPath()
@@ -635,10 +988,6 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     const multiWavelength = activeWls.length > 1
     const colorByField = effectiveRayColorMode === 'field'
 
-    if (isDark && !colorByField && multiWavelength) {
-      ctx.globalCompositeOperation = 'lighter'
-    }
-
     for (const ray of analysis.rays2D) {
       if (ray.points.length < 2) continue
       // When coloring by field, render one clean primary-wavelength fan per field to avoid 3x tangled overdraw!
@@ -652,9 +1001,9 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
           : spec.lightModeColor
       const isOffAxis = ray.fieldIndex > 0
 
-      // On light drafting paper in wavelength mode, subtle 0.85px chromatic offset keeps overlapping F/d/C inks all legible
+      // Subtle ±0.85px chromatic screen offset in BOTH light and dark modes keeps overlapping F/d/C inks legible
       const screenYOffset =
-        !colorByField && !isDark && multiWavelength
+        !colorByField && multiWavelength
           ? ray.wavelength === 'F'
             ? -0.85
             : ray.wavelength === 'C'
@@ -670,19 +1019,23 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
               : 0.84
             : isOffAxis
               ? multiWavelength
-                ? 0.52
+                ? isDark
+                  ? 0.58
+                  : 0.52
                 : 0.72
               : multiWavelength
                 ? isDark
-                  ? 0.62
+                  ? 0.8
                   : 0.74
                 : 0.92
           : 0.35
       const baseWidth =
-        !colorByField && !isDark && multiWavelength
+        !colorByField && multiWavelength
           ? Math.abs(ray.pupilY) < 0.05
             ? 1.55
-            : 1.1
+            : isDark
+              ? 1.15
+              : 1.1
           : Math.abs(ray.pupilY) < 0.05
             ? 1.85
             : 1.32
@@ -775,6 +1128,97 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       ctx.restore()
     }
 
+    // 8c. Best-Focus Caret & Always-Visible Minimal Label (aligned exactly with Auto-Focus & magnetic drag detent)
+    const bestFocusZ = getBestFocusWorldZ(prescription, analysis)
+    if (bestFocusZ !== null && Number.isFinite(bestFocusZ)) {
+      const fPt = worldToScreen(bestFocusZ, 0)
+      if (fPt.sx >= -24 && fPt.sx <= size.width + 24) {
+        const focusSnapped = isDraggingImgPlane && snappedToFocus
+        const focusColor = focusSnapped
+          ? isDark
+            ? '#4EA87D'
+            : '#1E6B4B'
+          : isDark
+            ? '#E2A028'
+            : '#C2412D'
+        const focusLabel = locale === 'zh' ? '最佳焦点' : 'Best Focus'
+        ctx.save()
+        ctx.fillStyle = focusColor
+        ctx.beginPath()
+        ctx.moveTo(fPt.sx, fPt.sy + 3)
+        ctx.lineTo(fPt.sx - 4.5, fPt.sy + 11)
+        ctx.lineTo(fPt.sx + 4.5, fPt.sy + 11)
+        ctx.closePath()
+        ctx.fill()
+
+        ctx.font = '600 9px "JetBrains Mono", monospace'
+        const fw = ctx.measureText(focusLabel).width
+        const pw = fw + 8
+        const ph = 13
+        const nearImageLine = Math.abs(fPt.sx - imgTop.sx) < pw / 2 + 6
+        let fLabelX = fPt.sx
+        if (nearImageLine) {
+          if (fPt.sx < imgTop.sx - 0.5) {
+            fLabelX = imgTop.sx - pw / 2 - 6
+          } else if (imgTop.sx + pw + 12 < size.width) {
+            fLabelX = imgTop.sx + pw / 2 + 6
+          } else {
+            fLabelX = imgTop.sx - pw / 2 - 6
+          }
+        }
+        fLabelX = Math.max(pw / 2 + 6, Math.min(size.width - pw / 2 - 6, fLabelX))
+        const fLabelY = Math.min(size.height - 14, fPt.sy + 22)
+
+        ctx.fillStyle = isDark ? 'rgba(20, 20, 18, 0.88)' : 'rgba(250, 248, 243, 0.92)'
+        ctx.strokeStyle =
+          imgInteractive || focusSnapped
+            ? focusColor
+            : isDark
+              ? 'rgba(226, 160, 40, 0.35)'
+              : 'rgba(194, 65, 45, 0.3)'
+        ctx.lineWidth = imgInteractive || focusSnapped ? 1 : 0.75
+        ctx.fillRect(fLabelX - pw / 2, fLabelY - ph + 3, pw, ph)
+        ctx.strokeRect(fLabelX - pw / 2, fLabelY - ph + 3, pw, ph)
+
+        ctx.fillStyle = focusColor
+        ctx.textAlign = 'center'
+        ctx.fillText(focusLabel, fLabelX, fLabelY)
+        ctx.restore()
+      }
+    }
+
+    // 8d. Explore Element-Level Hover Vernier Badge (above nameplate / stop blade, clamped inside canvas)
+    if (selectionMode === 'element' && hoveredExploreElement) {
+      const topRim = getExploreElementTopRim(hoveredExploreElement)
+      if (topRim) {
+        const isZh = locale === 'zh'
+        const kindLabel = getExploreElementKindLabel(hoveredExploreElement.kind, isZh)
+        const badgeText =
+          hoveredExploreElement.kind === 'mirror'
+            ? `#${hoveredExploreElement.elementIndex + 1} ${kindLabel}`
+            : `#${hoveredExploreElement.elementIndex + 1} ${kindLabel} · ${localizeMaterialName(
+                hoveredExploreElement.primaryMaterial,
+                locale
+              )}`
+        ctx.save()
+        ctx.font = '600 10px "JetBrains Mono", monospace'
+        const bw = ctx.measureText(badgeText).width + 14
+        const bh = 19
+        // Sit above the element's nameplate (up to 28px above rim) and the 14px stop blade
+        const bx = Math.max(8, Math.min(size.width - bw - 8, topRim.sx - bw / 2))
+        const by = Math.max(8, Math.min(size.height - bh - 8, topRim.sy - 40 - bh))
+        ctx.fillStyle = isDark ? 'rgba(20, 20, 18, 0.94)' : 'rgba(250, 248, 243, 0.96)'
+        ctx.strokeStyle = isDark ? '#F080C0' : '#8B1E6B'
+        ctx.lineWidth = 1
+        ctx.fillRect(bx, by, bw, bh)
+        ctx.strokeRect(bx, by, bw, bh)
+        ctx.fillStyle = isDark ? '#EFECE4' : '#171A1C'
+        ctx.textAlign = 'left'
+        ctx.fillText(badgeText, bx + 7, by + 13)
+        ctx.restore()
+      }
+    }
+
     // 9. Plate Scale Bar (bottom-left precision millimeter reference)
     const scalePx = majorStep * camera.pxPerMm
     const barX = 16
@@ -808,6 +1252,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     ghostAnalysis,
     showGhost,
     selectedSurfaceIndex,
+    hoveredSurfaceIndex,
     imagePlaneLabel,
     effectiveRayColorMode,
     showPostScreenRays,
@@ -816,6 +1261,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     isHoveringImgPlane,
     isDraggingImgPlane,
     snappedToFocus,
+    selectionMode,
     worldToScreen,
     screenToWorld
   ])
@@ -836,6 +1282,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault()
+    setHoveredSurfaceIndex(null)
     const rect = e.currentTarget.getBoundingClientRect()
     const mx = e.clientX - rect.left
     const my = e.clientY - rect.top
@@ -865,6 +1312,8 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       const lastSurf = prescription.surfaces[lastIdx]
       const pointerWorld = screenToWorld(mx, my)
       setUserManipulated(true)
+      setHoveredSurfaceIndex(null)
+      onImageDragStart?.()
       setIsDraggingImgPlane(true)
       setIsHoveringImgPlane(true)
       setSnappedToFocus(false)
@@ -879,6 +1328,7 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
     }
 
     setIsDragging(true)
+    setHoveredSurfaceIndex(null)
     dragStartRef.current = { x: e.clientX, y: e.clientY, cam: camera }
   }
 
@@ -921,7 +1371,22 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       return
     }
 
-    setIsHoveringImgPlane(isPointOnImagePlane(mx, my))
+    const overImagePlane = isPointOnImagePlane(mx, my)
+    setIsHoveringImgPlane(overImagePlane)
+    if (overImagePlane) {
+      setHoveredSurfaceIndex(null)
+    } else {
+      const world = screenToWorld(mx, my)
+      const hitIdx = findHitOpticalSurface({
+        worldZ: world.z,
+        worldY: world.y,
+        surfaces: prescription.surfaces,
+        surfaceZ: analysis.surfaceZ,
+        zToleranceMm: 14 / camera.pxPerMm + 4,
+        yPaddingMm: 6
+      })
+      setHoveredSurfaceIndex(hitIdx >= 0 ? hitIdx : null)
+    }
   }
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -945,16 +1410,15 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
       if (moved < 4) {
         const rect = e.currentTarget.getBoundingClientRect()
         const world = screenToWorld(e.clientX - rect.left, e.clientY - rect.top)
-        let bestIdx = -1
-        let bestDist = 14 / camera.pxPerMm + 4
-        analysis.surfaceZ.forEach((z, idx) => {
-          const dist = Math.abs(world.z - z)
-          if (dist < bestDist && Math.abs(world.y) <= prescription.surfaces[idx].semiDiameter + 6) {
-            bestDist = dist
-            bestIdx = idx
-          }
+        const hitIdx = findHitOpticalSurface({
+          worldZ: world.z,
+          worldY: world.y,
+          surfaces: prescription.surfaces,
+          surfaceZ: analysis.surfaceZ,
+          zToleranceMm: 14 / camera.pxPerMm + 4,
+          yPaddingMm: 6
         })
-        if (bestIdx >= 0) onSelectSurface(bestIdx)
+        if (hitIdx >= 0) onSelectSurface(hitIdx)
       }
     }
     setIsDragging(false)
@@ -973,7 +1437,9 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
             ? 'cursor-ew-resize'
             : isDragging
               ? 'cursor-grabbing'
-              : 'cursor-crosshair'
+              : hoveredSurfaceIndex !== null
+                ? 'cursor-pointer'
+                : 'cursor-crosshair'
         }`}
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
@@ -983,12 +1449,14 @@ export const OpticalCanvas = React.forwardRef<OpticalCanvasHandle, OpticalCanvas
           setIsDragging(false)
           setIsDraggingImgPlane(false)
           setSnappedToFocus(false)
+          setHoveredSurfaceIndex(null)
           dragStartRef.current = null
           imgDragRef.current = null
         }}
         onPointerLeave={() => {
           if (!isDragging && !isDraggingImgPlane) {
             setIsHoveringImgPlane(false)
+            setHoveredSurfaceIndex(null)
             setCursorMm(null)
           }
         }}

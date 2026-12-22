@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MailCheck, ShieldCheck, X } from 'lucide-react'
+import { CheckCircle2, HardDrive, MailCheck, ShieldCheck, X } from 'lucide-react'
 import { COPY, Locale, localizeBackendError } from '../i18n'
 import {
   AuthUser,
@@ -114,13 +114,17 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
         <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
           <div>
             <h2 className="font-serif-plate text-lg font-semibold text-[var(--text-primary)]">
-              {mode === 'signin'
-                ? t.auth.signInTitle
-                : mode === 'signup'
-                  ? t.auth.signUpTitle
-                  : locale === 'zh'
-                    ? '验证邮箱'
-                    : 'Verify Email'}
+              {!cloudConfigured
+                ? locale === 'zh'
+                  ? '本地离线模式'
+                  : 'Local Offline Mode'
+                : mode === 'signin'
+                  ? t.auth.signInTitle
+                  : mode === 'signup'
+                    ? t.auth.signUpTitle
+                    : locale === 'zh'
+                      ? '验证邮箱'
+                      : 'Verify Email'}
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
               {cloudConfigured ? t.auth.subtitleCloud : t.auth.subtitleLocal}
@@ -136,7 +140,52 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        {!cloudConfigured ? (
+          <div className="mt-4 space-y-3">
+            <div className="border border-[var(--border-subtle)] bg-[var(--bg-bench)] p-3.5 text-xs text-[var(--text-secondary)]">
+              <div className="flex items-center gap-2 font-semibold text-[var(--text-primary)]">
+                <HardDrive className="h-4 w-4 text-[var(--accent-primary)]" />
+                <span>{locale === 'zh' ? '无需登录，已解锁全部本地实验能力' : 'Full lab features ready — no sign-in needed'}</span>
+              </div>
+              <ul className="mt-2.5 space-y-1.5 text-[11.5px] leading-relaxed">
+                <li className="flex items-start gap-1.5">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-emerald)]" />
+                  <span>
+                    {locale === 'zh'
+                      ? '实时 3D 追迹、DLS 自动优化、点列图 / MTF / 像差分析全功能可用'
+                      : 'Exact 3D ray tracing, DLS optimization, Spot/MTF/Ray Fan & Abbe glass map'}
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-emerald)]" />
+                  <span>
+                    {locale === 'zh'
+                      ? '方案保存、快照对比与闯关进度自动保存在当前浏览器本地存储'
+                      : 'Saved benches, before/after snapshots, and lab progress persist locally in this browser'}
+                  </span>
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-emerald)]" />
+                  <span>
+                    {locale === 'zh'
+                      ? '支持一键分享链接及 Zemax (.zmx)、CSV、JSON、PNG 工程导出'
+                      : 'Instant shareable URLs plus Zemax (.zmx), CSV, JSON, and PNG exports'}
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex w-full items-center justify-center bg-[var(--accent-primary)] px-3 py-2 text-xs font-semibold text-[var(--accent-primary-ink)] transition-colors hover:bg-[var(--accent-primary-hover)]"
+            >
+              {locale === 'zh' ? '知道了，继续实验' : 'Got It, Back to Lab'}
+            </button>
+          </div>
+        ) : (
+          <>
+            <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           {mode === 'confirm' ? (
             <>
               <div className="text-xs text-[var(--text-secondary)]">
@@ -276,6 +325,8 @@ export function AuthModal({ open, onClose, onAuthenticated, locale }: AuthModalP
             </button>
           )}
         </div>
+          </>
+        )}
       </div>
     </div>
   )

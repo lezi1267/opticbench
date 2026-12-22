@@ -11,10 +11,12 @@ import {
   Languages,
   LogOut,
   Moon,
+  Redo2,
   Share2,
   Sliders,
   Sparkles,
   Sun,
+  Undo2,
   User
 } from 'lucide-react'
 import { AnalysisDock, AnalysisTab } from './components/AnalysisDock'
@@ -63,7 +65,14 @@ import {
 } from './lib/backend'
 import { OPTICAL_CHALLENGES, OpticalChallenge, evaluateChallenge } from './optics/challenges'
 import { ConceptId } from './optics/glossary'
-import { decodePrescriptionFromHash } from './optics/io'
+import {
+  HistoryState,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory
+} from './optics/history'
+import { decodePrescriptionFromHash, resolveHashShareTarget } from './optics/io'
 import { optimizePrescription } from './optics/optimizer'
 import {
   K12_PRESETS,
@@ -129,6 +138,56 @@ function getInitialPostScreenRays(): boolean {
   return true
 }
 
+/**
+ * Builds a stable coalescing key for rapid continuous edits (slider drags) on the same
+ * prescription field(s), so one drag collapses into a single undo entry.
+ * Structural changes (add/delete surface) return undefined and always create a fresh entry.
+ * Returns null when nothing changed (no undo entry should be recorded).
+ */
+function prescriptionChangeKey(
+  prev: OpticalPrescription,
+  next: OpticalPrescription,
+  prefix: string
+): string | undefined | null {
+  if (prev === next) return null
+  if (prev.surfaces.length !== next.surfaces.length) return undefined
+  if (
+    prev.id !== next.id ||
+    prev.title !== next.title ||
+    prev.titleZh !== next.titleZh ||
+    prev.description !== next.description
+  ) {
+    return undefined
+  }
+  const changed: string[] = []
+  for (let i = 0; i < next.surfaces.length; i++) {
+    const a = prev.surfaces[i]
+    const b = next.surfaces[i]
+    if (a === b) continue
+    const fields: string[] = []
+    if (a.radius !== b.radius) fields.push('r')
+    if (a.thickness !== b.thickness) fields.push('t')
+    if (a.conic !== b.conic) fields.push('k')
+    if (a.semiDiameter !== b.semiDiameter) fields.push('sd')
+    if (a.material !== b.material) fields.push('m')
+    if (a.customNd !== b.customNd) fields.push('nd')
+    if (a.customVd !== b.customVd) fields.push('vd')
+    if (a.label !== b.label) fields.push('label')
+    if (a.isStop !== b.isStop) fields.push('stop')
+    if (a.varRadius !== b.varRadius || a.varThickness !== b.varThickness || a.varConic !== b.varConic) {
+      fields.push('var')
+    }
+    if (fields.length > 0) changed.push(`${i}:${fields.join('+')}`)
+  }
+  const sourceFields: string[] = []
+  if (prev.source.entrancePupilDiameter !== next.source.entrancePupilDiameter) sourceFields.push('epd')
+  if (prev.source.rayCount !== next.source.rayCount) sourceFields.push('rayCount')
+  if (prev.source.fieldAnglesDeg.join(',') !== next.source.fieldAnglesDeg.join(',')) sourceFields.push('fields')
+  if (prev.source.activeWavelengths.join(',') !== next.source.activeWavelengths.join(',')) sourceFields.push('wl')
+  if (changed.length === 0 && sourceFields.length === 0) return undefined
+  return `${prefix}:${changed.join(',')}|${sourceFields.join(',')}`
+}
+
 export default function App() {
   const [locale, setLocale] = useState<Locale>(getInitialLocale)
   const localeRef = useRef<Locale>(locale)
@@ -155,6 +214,28 @@ export default function App() {
   const [exploreSelectedSurfaceIndex, setExploreSelectedSurfaceIndex] = useState(0)
   const [exploreGhostPrescription, setExploreGhostPrescription] = useState<OpticalPrescription | null>(null)
   const [exploreShowGhost, setExploreShowGhost] = useState(false)
+
+  // === Undo / Redo History (isolated per tab) ===
+  const [workbenchHistory, setWorkbenchHistory] = useState<HistoryState<OpticalPrescription>>(() =>
+    createHistory<OpticalPrescription>(50)
+  )
+  const [exploreHistory, setExploreHistory] = useState<HistoryState<OpticalPrescription>>(() =>
+    createHistory<OpticalPrescription>(50)
+  )
+  const workbenchHistoryRef = useRef(workbenchHistory)
+  workbenchHistoryRef.current = workbenchHistory
+  const exploreHistoryRef = useRef(exploreHistory)
+  exploreHistoryRef.current = exploreHistory
+  const prescriptionRef = useRef(prescription)
+  prescriptionRef.current = prescription
+  const explorePrescriptionRef = useRef(explorePrescription)
+  explorePrescriptionRef.current = explorePrescription
+  const tabRef = useRef(tab)
+  tabRef.current = tab
+  // Coalesce rapid consecutive slider edits (within ~450ms) into one undo entry
+  const workbenchCoalesceRef = useRef<{ key: string; at: number } | null>(null)
+  const exploreCoalesceRef = useRef<{ key: string; at: number } | null>(null)
+  const HISTORY_COALESCE_MS = 450
 
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
@@ -198,6 +279,211 @@ export default function App() {
   const showToast = useCallback((msg: string) => {
     setToast(msg)
   }, [])
+
+  // === Overlay mutual exclusion helpers (modals/drawers vs ConceptPopover) ===
+  const openDrawer = useCallback(() => {
+    setActiveConcept(null)
+    setShareModalOpen(false)
+    setAuthModalOpen(false)
+    setDrawerOpen(true)
+  }, [])
+
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+
+  const openShareModal = useCallback(() => {
+    setActiveConcept(null)
+    setDrawerOpen(false)
+    setAuthModalOpen(false)
+    setShareModalOpen(true)
+  }, [])
+
+  const closeShareModal = useCallback(() => setShareModalOpen(false), [])
+
+  const openAuthModal = useCallback(() => {
+    setActiveConcept(null)
+    setDrawerOpen(false)
+    setShareModalOpen(false)
+    setAuthModalOpen(true)
+  }, [])
+
+  const closeAuthModal = useCallback(() => setAuthModalOpen(false), [])
+
+  const openConcept = useCallback((id: ConceptId | null) => {
+    if (id !== null) {
+      setDrawerOpen(false)
+      setShareModalOpen(false)
+      setAuthModalOpen(false)
+    }
+    setActiveConcept(id)
+  }, [])
+
+  const toggleConcept = useCallback(
+    (id: ConceptId) => {
+      if (activeConcept) {
+        setActiveConcept(null)
+        return
+      }
+      setDrawerOpen(false)
+      setShareModalOpen(false)
+      setAuthModalOpen(false)
+      setActiveConcept(id)
+    },
+    [activeConcept]
+  )
+
+  // === Undo / Redo History helpers ===
+  const clampSurfaceSelection = (index: number, surfaceCount: number): number =>
+    Math.max(0, Math.min(index, Math.max(0, surfaceCount - 1)))
+
+  const recordWorkbenchSnapshot = useCallback(
+    (snapshot: OpticalPrescription, coalesceKey?: string) => {
+      const now = Date.now()
+      const prevCoalesce = workbenchCoalesceRef.current
+      if (coalesceKey && prevCoalesce && prevCoalesce.key === coalesceKey && now - prevCoalesce.at <= HISTORY_COALESCE_MS) {
+        workbenchCoalesceRef.current = { key: coalesceKey, at: now }
+        return
+      }
+      workbenchCoalesceRef.current = coalesceKey ? { key: coalesceKey, at: now } : null
+      setWorkbenchHistory((h) => {
+        const next = pushHistory(h, snapshot)
+        workbenchHistoryRef.current = next
+        return next
+      })
+    },
+    []
+  )
+
+  const recordExploreSnapshot = useCallback(
+    (snapshot: OpticalPrescription, coalesceKey?: string) => {
+      const now = Date.now()
+      const prevCoalesce = exploreCoalesceRef.current
+      if (coalesceKey && prevCoalesce && prevCoalesce.key === coalesceKey && now - prevCoalesce.at <= HISTORY_COALESCE_MS) {
+        exploreCoalesceRef.current = { key: coalesceKey, at: now }
+        return
+      }
+      exploreCoalesceRef.current = coalesceKey ? { key: coalesceKey, at: now } : null
+      setExploreHistory((h) => {
+        const next = pushHistory(h, snapshot)
+        exploreHistoryRef.current = next
+        return next
+      })
+    },
+    []
+  )
+
+  const applyWorkbenchPrescription = useCallback(
+    (next: OpticalPrescription, opts?: { record?: boolean; coalesceKey?: string | null }) => {
+      if (opts?.coalesceKey === null) return
+      if (opts?.record !== false) {
+        recordWorkbenchSnapshot(prescriptionRef.current, opts?.coalesceKey ?? undefined)
+      }
+      prescriptionRef.current = next
+      setPrescription(next)
+      setSelectedSurfaceIndex((idx) => clampSurfaceSelection(idx, next.surfaces.length))
+    },
+    [recordWorkbenchSnapshot]
+  )
+
+  const applyExplorePrescription = useCallback(
+    (next: OpticalPrescription, opts?: { record?: boolean; coalesceKey?: string | null }) => {
+      if (opts?.coalesceKey === null) return
+      if (opts?.record !== false) {
+        recordExploreSnapshot(explorePrescriptionRef.current, opts?.coalesceKey ?? undefined)
+      }
+      explorePrescriptionRef.current = next
+      setExplorePrescription(next)
+      setExploreSelectedSurfaceIndex((idx) => clampSurfaceSelection(idx, next.surfaces.length))
+    },
+    [recordExploreSnapshot]
+  )
+
+  const handleUndo = useCallback(
+    (targetTab?: ActiveTab) => {
+      const active = targetTab ?? tabRef.current
+      if (active === 'workbench') {
+        const res = undoHistory(workbenchHistoryRef.current, prescriptionRef.current)
+        if (!res) return
+        workbenchCoalesceRef.current = null
+        workbenchHistoryRef.current = res.history
+        setWorkbenchHistory(res.history)
+        prescriptionRef.current = res.present
+        setPrescription(res.present)
+        setSelectedSurfaceIndex((idx) => clampSurfaceSelection(idx, res.present.surfaces.length))
+      } else if (active === 'explore') {
+        const res = undoHistory(exploreHistoryRef.current, explorePrescriptionRef.current)
+        if (!res) return
+        exploreCoalesceRef.current = null
+        exploreHistoryRef.current = res.history
+        setExploreHistory(res.history)
+        explorePrescriptionRef.current = res.present
+        setExplorePrescription(res.present)
+        setExploreSelectedSurfaceIndex((idx) => clampSurfaceSelection(idx, res.present.surfaces.length))
+      }
+    },
+    []
+  )
+
+  const handleRedo = useCallback(
+    (targetTab?: ActiveTab) => {
+      const active = targetTab ?? tabRef.current
+      if (active === 'workbench') {
+        const res = redoHistory(workbenchHistoryRef.current, prescriptionRef.current)
+        if (!res) return
+        workbenchCoalesceRef.current = null
+        workbenchHistoryRef.current = res.history
+        setWorkbenchHistory(res.history)
+        prescriptionRef.current = res.present
+        setPrescription(res.present)
+        setSelectedSurfaceIndex((idx) => clampSurfaceSelection(idx, res.present.surfaces.length))
+      } else if (active === 'explore') {
+        const res = redoHistory(exploreHistoryRef.current, explorePrescriptionRef.current)
+        if (!res) return
+        exploreCoalesceRef.current = null
+        exploreHistoryRef.current = res.history
+        setExploreHistory(res.history)
+        explorePrescriptionRef.current = res.present
+        setExplorePrescription(res.present)
+        setExploreSelectedSurfaceIndex((idx) => clampSurfaceSelection(idx, res.present.surfaces.length))
+      }
+    },
+    []
+  )
+
+  // Global Undo / Redo shortcuts (strictly ignored while typing in form controls)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target) {
+        const tag = target.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable) return
+      }
+      const mod = e.ctrlKey || e.metaKey
+      if (!mod) return
+      const activeTab = tabRef.current
+      if (activeTab !== 'workbench' && activeTab !== 'explore') return
+      const key = e.key.toLowerCase()
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        handleUndo(activeTab)
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault()
+        handleRedo(activeTab)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handleUndo, handleRedo])
+
+  useEffect(() => {
+    if (tab !== 'workbench' && tab !== 'explore') return
+    const activePrescription = tab === 'workbench' ? prescription : explorePrescription
+    const activeSelection = tab === 'workbench' ? selectedSurfaceIndex : exploreSelectedSurfaceIndex
+    const safeSelection = clampSurfaceSelection(activeSelection, activePrescription.surfaces.length)
+    if (safeSelection !== activeSelection) {
+      if (tab === 'workbench') setSelectedSurfaceIndex(safeSelection)
+      else setExploreSelectedSurfaceIndex(safeSelection)
+    }
+  }, [tab, prescription.surfaces.length, explorePrescription.surfaces.length, selectedSurfaceIndex, exploreSelectedSurfaceIndex])
 
   const applyWalkthroughAction = useCallback(
     (action: WalkthroughActionType, targetPrescription: OpticalPrescription, precomputedMetrics?: OpticalMetrics) => {
@@ -310,14 +596,36 @@ export default function App() {
       if (hash.startsWith('#s=')) {
         const decoded = decodePrescriptionFromHash(hash.slice(3))
         if (decoded && !cancelled) {
-          setPrescription(decoded)
-          setTab('workbench')
+          const loaded = clonePrescription(decoded)
+          const target = resolveHashShareTarget(window.location.pathname, window.location.search)
           const isZh = localeRef.current === 'zh'
-          showToast(
-            isZh
-              ? `已加载分享镜头：${decoded.titleZh || decoded.title}`
-              : `Loaded shared lens: ${decoded.title}`
-          )
+          if (target === 'explore') {
+            explorePrescriptionRef.current = loaded
+            setExplorePrescription(loaded)
+            setExploreSelectedSurfaceIndex(0)
+            setExploreGhostPrescription(null)
+            setExploreShowGhost(false)
+            exploreHistoryRef.current = createHistory(50)
+            setExploreHistory(createHistory(50))
+            setTab('explore')
+            showToast(
+              isZh
+                ? `已加载分享的探索实验：${loaded.titleZh || loaded.title}`
+                : `Loaded shared Explore lab: ${loaded.title}`
+            )
+          } else {
+            prescriptionRef.current = loaded
+            setPrescription(loaded)
+            setSelectedSurfaceIndex(0)
+            workbenchHistoryRef.current = createHistory(50)
+            setWorkbenchHistory(createHistory(50))
+            setTab('workbench')
+            showToast(
+              isZh
+                ? `已加载分享镜头：${loaded.titleZh || loaded.title}`
+                : `Loaded shared lens: ${loaded.title}`
+            )
+          }
         }
       }
 
@@ -325,7 +633,9 @@ export default function App() {
       if (shareMatch && !cancelled) {
         const shared = await fetchDesignBySlug(decodeURIComponent(shareMatch[1]))
         if (shared && !cancelled) {
-          setPrescription(clonePrescription(shared.prescription))
+          const loaded = clonePrescription(shared.prescription)
+          prescriptionRef.current = loaded
+          setPrescription(loaded)
           setActiveCloudDesign(shared)
           setTab('workbench')
           const isZh = localeRef.current === 'zh'
@@ -344,6 +654,10 @@ export default function App() {
   }, [refreshCloudCollections, showToast])
 
   const navigateTab = (next: ActiveTab) => {
+    setActiveConcept(null)
+    setDrawerOpen(false)
+    setShareModalOpen(false)
+    setAuthModalOpen(false)
     setTab(next)
     const targetPath = next === 'workbench' ? '/' : `/${next}`
     if (window.location.pathname !== targetPath) {
@@ -387,14 +701,14 @@ export default function App() {
     if (!found) return
     setExploreGhostPrescription(null)
     setExploreShowGhost(false)
-    setExplorePrescription(clonePrescription(found))
+    applyExplorePrescription(clonePrescription(found))
     setExploreSelectedSurfaceIndex(0)
   }
 
   const handleExploreNewBlank = () => {
     setExploreGhostPrescription(null)
     setExploreShowGhost(false)
-    setExplorePrescription(createBlankPrescription())
+    applyExplorePrescription(createBlankPrescription())
     setExploreSelectedSurfaceIndex(0)
     showToast(
       locale === 'zh'
@@ -407,7 +721,7 @@ export default function App() {
     if (exploreAnalysis.metrics.bestFocusThickness === null || explorePrescription.surfaces.length === 0) return
     const next = clonePrescription(explorePrescription)
     next.surfaces[next.surfaces.length - 1].thickness = Number(exploreAnalysis.metrics.bestFocusThickness.toFixed(3))
-    setExplorePrescription(next)
+    applyExplorePrescription(next)
     showToast(
       locale === 'zh'
         ? `屏幕已自动对齐最清晰焦点：${exploreAnalysis.metrics.bestFocusThickness.toFixed(2)} mm`
@@ -426,7 +740,7 @@ export default function App() {
       minimizeLca,
       maxIterations: 45
     })
-    setExplorePrescription(res.prescription)
+    applyExplorePrescription(res.prescription)
     showToast(
       locale === 'zh'
         ? `一键变清晰完成：光斑 ${res.initialRmsUm.toFixed(1)} → ${res.finalRmsUm.toFixed(1)} µm（虚线为优化前）`
@@ -438,7 +752,7 @@ export default function App() {
     if (surfaceIndex < 0 || surfaceIndex >= explorePrescription.surfaces.length) return
     const next = clonePrescription(explorePrescription)
     next.surfaces[surfaceIndex].material = glassId
-    setExplorePrescription(next)
+    applyExplorePrescription(next)
   }
 
   const handleNewBlankBench = (forWalkthrough = false) => {
@@ -450,7 +764,7 @@ export default function App() {
     setActiveCloudDesign(null)
     setGhostPrescription(null)
     setShowGhost(false)
-    setPrescription(blank)
+    applyWorkbenchPrescription(blank)
     setSelectedSurfaceIndex(0)
     applyWalkthroughAction('new_blank', blank)
     if (tab !== 'workbench') navigateTab('workbench')
@@ -465,7 +779,7 @@ export default function App() {
     if (analysis.metrics.bestFocusThickness === null || prescription.surfaces.length === 0) return
     const next = clonePrescription(prescription)
     next.surfaces[next.surfaces.length - 1].thickness = Number(analysis.metrics.bestFocusThickness.toFixed(3))
-    setPrescription(next)
+    applyWorkbenchPrescription(next)
     showToast(
       locale === 'zh'
         ? `已自动对齐最佳像距：${analysis.metrics.bestFocusThickness.toFixed(2)} mm`
@@ -474,23 +788,25 @@ export default function App() {
   }
 
   const handleDragImageDistance = useCallback((nextThickness: number) => {
-    setPrescription((prev) => {
-      if (prev.surfaces.length === 0) return prev
-      const lastIdx = prev.surfaces.length - 1
-      if (Math.abs(prev.surfaces[lastIdx].thickness - nextThickness) < 1e-4) return prev
-      const surfaces = prev.surfaces.map((s, idx) => (idx === lastIdx ? { ...s, thickness: nextThickness } : s))
-      return { ...prev, surfaces }
-    })
+    const prev = prescriptionRef.current
+    if (prev.surfaces.length === 0) return
+    const lastIdx = prev.surfaces.length - 1
+    if (Math.abs(prev.surfaces[lastIdx].thickness - nextThickness) < 1e-4) return
+    const surfaces = prev.surfaces.map((s, idx) => (idx === lastIdx ? { ...s, thickness: nextThickness } : s))
+    const next = { ...prev, surfaces }
+    prescriptionRef.current = next
+    setPrescription(next)
   }, [])
 
   const handleExploreDragImageDistance = useCallback((nextThickness: number) => {
-    setExplorePrescription((prev) => {
-      if (prev.surfaces.length === 0) return prev
-      const lastIdx = prev.surfaces.length - 1
-      if (Math.abs(prev.surfaces[lastIdx].thickness - nextThickness) < 1e-4) return prev
-      const surfaces = prev.surfaces.map((s, idx) => (idx === lastIdx ? { ...s, thickness: nextThickness } : s))
-      return { ...prev, surfaces }
-    })
+    const prev = explorePrescriptionRef.current
+    if (prev.surfaces.length === 0) return
+    const lastIdx = prev.surfaces.length - 1
+    if (Math.abs(prev.surfaces[lastIdx].thickness - nextThickness) < 1e-4) return
+    const surfaces = prev.surfaces.map((s, idx) => (idx === lastIdx ? { ...s, thickness: nextThickness } : s))
+    const next = { ...prev, surfaces }
+    explorePrescriptionRef.current = next
+    setExplorePrescription(next)
   }, [])
 
   const handleAutoOptimize = () => {
@@ -512,7 +828,7 @@ export default function App() {
       minimizeLca,
       maxIterations: 45
     })
-    setPrescription(res.prescription)
+    applyWorkbenchPrescription(res.prescription)
     const nextMetrics = analyzeOpticalSystem(res.prescription, { fastMode: true }).metrics
     const walkRes = applyWalkthroughAction('run_optimize', res.prescription, nextMetrics)
 
@@ -529,7 +845,7 @@ export default function App() {
     if (surfaceIndex < 0 || surfaceIndex >= prescription.surfaces.length) return
     const next = clonePrescription(prescription)
     next.surfaces[surfaceIndex].material = glassId
-    setPrescription(next)
+    applyWorkbenchPrescription(next)
     applyWalkthroughAction('edit_surface', next)
     const matLabel = localizeMaterialName(glassId, locale)
     showToast(
@@ -555,7 +871,7 @@ export default function App() {
     setActiveCloudDesign(null)
     setGhostPrescription(null)
     setShowGhost(false)
-    setPrescription(clonePrescription(challenge.starter))
+    applyWorkbenchPrescription(clonePrescription(challenge.starter))
     setSelectedSurfaceIndex(0)
     navigateTab('workbench')
   }
@@ -576,6 +892,7 @@ export default function App() {
     if (res.design) {
       const updated = { ...prescription, title, description }
       setActiveCloudDesign(res.design)
+      prescriptionRef.current = updated
       setPrescription(updated)
       applyWalkthroughAction('save_design', updated, analysis.metrics)
       await refreshCloudCollections(user)
@@ -595,6 +912,7 @@ export default function App() {
       title: forkedTitle,
       titleZh: locale === 'zh' ? forkedTitle : design.prescription.titleZh
     }
+    prescriptionRef.current = forkedPrescription
     setPrescription(forkedPrescription)
     setActiveChallenge(null)
     setGhostPrescription(clonePrescription(design.prescription))
@@ -696,8 +1014,11 @@ export default function App() {
   }, [tab, exploreGuideVisible, explorePrescription, exploreAnalysis.metrics])
 
   const completedLabCount = OPTICAL_CHALLENGES.filter((c) => challengeProgress[c.id]?.completed).length
+  const canUndoWorkbench = workbenchHistory.past.length > 0
+  const canRedoWorkbench = workbenchHistory.future.length > 0
+  const canUndoExplore = exploreHistory.past.length > 0
+  const canRedoExplore = exploreHistory.future.length > 0
   const hasWorkbenchOpticalElement = prescription.surfaces.some((s) => s.material !== 'AIR' || s.radius !== null)
-  const hasExploreOpticalElement = explorePrescription.surfaces.some((s) => s.material !== 'AIR' || s.radius !== null)
   const isDiffLimited =
     analysis.metrics.airyRadiusUm !== null && analysis.metrics.rmsSpotUm <= analysis.metrics.airyRadiusUm
   const exploreImagePlaneLabel = isMyopiaEyeModel(explorePrescription)
@@ -757,19 +1078,19 @@ export default function App() {
         <div className="flex items-center gap-1 lg:flex-col lg:gap-1.5">
           <RailButton
             active={drawerOpen}
-            onClick={() => setDrawerOpen(true)}
+            onClick={openDrawer}
             title={t.myDesigns}
             icon={<FolderOpen className="h-4 w-4" />}
           />
           <RailButton
             active={shareModalOpen}
-            onClick={() => setShareModalOpen(true)}
+            onClick={openShareModal}
             title={t.shareExport}
             icon={<Share2 className="h-4 w-4" />}
           />
           <RailButton
             active={activeConcept !== null}
-            onClick={() => setActiveConcept((cur) => (cur ? null : 'effl'))}
+            onClick={() => toggleConcept('effl')}
             title={t.glossary}
             icon={<BookOpen className="h-4 w-4" />}
           />
@@ -799,7 +1120,7 @@ export default function App() {
             ) : (
               <RailButton
                 active={authModalOpen}
-                onClick={() => setAuthModalOpen(true)}
+                onClick={openAuthModal}
                 title={cloudConfigured ? t.signIn : t.localSandbox}
                 icon={cloudConfigured ? <Cloud className="h-4 w-4" /> : <User className="h-4 w-4" />}
               />
@@ -880,6 +1201,31 @@ export default function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {(tab === 'workbench' || tab === 'explore') && (
+              <div className="flex shrink-0 items-center border border-[var(--border-strong)] bg-[var(--bg-bench)]">
+                <button
+                  type="button"
+                  onClick={() => handleUndo(tab)}
+                  disabled={tab === 'workbench' ? !canUndoWorkbench : !canUndoExplore}
+                  title={locale === 'zh' ? '撤销 (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
+                  aria-label={locale === 'zh' ? '撤销 (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
+                  className="flex h-7 w-7 items-center justify-center text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+                >
+                  <Undo2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRedo(tab)}
+                  disabled={tab === 'workbench' ? !canRedoWorkbench : !canRedoExplore}
+                  title={locale === 'zh' ? '重做 (Ctrl+Shift+Z)' : 'Redo (Ctrl+Shift+Z)'}
+                  aria-label={locale === 'zh' ? '重做 (Ctrl+Shift+Z)' : 'Redo (Ctrl+Shift+Z)'}
+                  className="flex h-7 w-7 items-center justify-center border-l border-[var(--border-subtle)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
+                >
+                  <Redo2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             {tab === 'workbench' && (
               <>
                 {hasEngineerGuide && (
@@ -917,43 +1263,20 @@ export default function App() {
               </>
             )}
 
-            {tab === 'explore' && (
-              <>
-                {hasExploreGuide && (
-                  <button
-                    type="button"
-                    onClick={handleToggleExploreGuide}
-                    className={`flex items-center gap-1.5 whitespace-nowrap border px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 ${
-                      exploreGuideVisible
-                        ? 'border-[var(--accent-vermilion)] bg-[var(--bg-elevated)] text-[var(--accent-vermilion)]'
-                        : 'border-[var(--border-strong)] bg-[var(--bg-bench)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                    }`}
-                    title={t.guide}
-                  >
-                    <Compass className="h-3.5 w-3.5 shrink-0" />
-                    <span>{t.guide}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleExploreOptimize}
-                  disabled={!hasExploreOpticalElement}
-                  title={
-                    hasExploreOpticalElement
-                      ? locale === 'zh'
-                        ? '一键变清晰'
-                        : 'Auto-Sharpen'
-                      : locale === 'zh'
-                        ? '请先放入镜片或反光镜'
-                        : 'Add a lens or mirror first'
-                  }
-                  className="flex items-center gap-1.5 bg-[var(--accent-vermilion)] px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-vermilion-hover)] disabled:cursor-not-allowed disabled:opacity-45 sm:px-3"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{locale === 'zh' ? '一键变清晰' : 'Auto-Sharpen'}</span>
-                </button>
-              </>
+            {tab === 'explore' && hasExploreGuide && (
+              <button
+                type="button"
+                onClick={handleToggleExploreGuide}
+                className={`flex items-center gap-1.5 whitespace-nowrap border px-2 py-1 text-xs font-medium transition-colors sm:px-2.5 ${
+                  exploreGuideVisible
+                    ? 'border-[var(--accent-vermilion)] bg-[var(--bg-elevated)] text-[var(--accent-vermilion)]'
+                    : 'border-[var(--border-strong)] bg-[var(--bg-bench)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                }`}
+                title={t.guide}
+              >
+                <Compass className="h-3.5 w-3.5 shrink-0" />
+                <span>{t.guide}</span>
+              </button>
             )}
 
             <span className="hidden font-mono-num border-l border-[var(--border-subtle)] pl-2.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)] md:inline">
@@ -972,13 +1295,13 @@ export default function App() {
                     challenge={activeChallenge}
                     metrics={analysis.metrics}
                     prescription={prescription}
-                    onReset={() => setPrescription(clonePrescription(activeChallenge.starter))}
+                    onReset={() => applyWorkbenchPrescription(clonePrescription(activeChallenge.starter))}
                     onBackToLabs={() => {
                       setActiveChallenge(null)
                       navigateTab('labs')
                     }}
                     onExit={() => setActiveChallenge(null)}
-                    onOpenConcept={setActiveConcept}
+                    onOpenConcept={openConcept}
                     locale={locale}
                   />
                 </Suspense>
@@ -1003,7 +1326,7 @@ export default function App() {
                       setActiveCloudDesign(null)
                       setGhostPrescription(null)
                       setShowGhost(false)
-                      setPrescription(singlet)
+                      applyWorkbenchPrescription(singlet)
                       setSelectedSurfaceIndex(0)
                       applyWalkthroughAction('insert_singlet', singlet)
                       showToast(
@@ -1022,7 +1345,7 @@ export default function App() {
                       setActiveCloudDesign(null)
                       setGhostPrescription(clonePrescription(prescription))
                       setShowGhost(true)
-                      setPrescription(starterDoublet)
+                      applyWorkbenchPrescription(starterDoublet)
                       setSelectedSurfaceIndex(0)
                       canvasRef.current?.fitView()
                       applyWalkthroughAction('insert_doublet', starterDoublet)
@@ -1042,7 +1365,7 @@ export default function App() {
                         minimizeLca: true,
                         maxIterations: 45
                       })
-                      setPrescription(res.prescription)
+                      applyWorkbenchPrescription(res.prescription)
                       const nextMetrics = analyzeOpticalSystem(res.prescription, { fastMode: true }).metrics
                       const walkRes = applyWalkthroughAction('run_optimize', res.prescription, nextMetrics)
                       if (walkRes.rejectedReason !== 'optimize_targets_unmet') {
@@ -1058,7 +1381,7 @@ export default function App() {
                         ...prescription,
                         source: { ...prescription.source, fieldAnglesDeg: [0, 5] }
                       }
-                      setPrescription(next)
+                      applyWorkbenchPrescription(next)
                       setAnalysisTab('spot')
                       applyWalkthroughAction('edit_fields', next)
                       showToast(
@@ -1067,79 +1390,95 @@ export default function App() {
                           : 'Added 0° / 5° fields — switch fields in the Spot Diagram below to inspect off-axis coma!'
                       )
                     }}
-                    onStepOpenSave={() => setDrawerOpen(true)}
-                    onStepOpenExport={() => setShareModalOpen(true)}
+                    onStepOpenSave={openDrawer}
+                    onStepOpenExport={openShareModal}
                     onOpenLabs={() => navigateTab('labs')}
-                    onOpenConcept={setActiveConcept}
+                    onOpenConcept={openConcept}
                     locale={locale}
                   />
                 )
               )}
 
               {/* Engineering First-Order Telemetry Register (strict single-row horizontal scroll so canvas height never shrinks) */}
-              <div className="flex shrink-0 flex-nowrap items-center justify-between gap-x-4 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-xs">
-                <div className="flex shrink-0 flex-nowrap items-center gap-x-4">
+              <div className="flex shrink-0 flex-nowrap items-center justify-between gap-x-2 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs xl:gap-x-3 xl:px-3.5">
+                <div className="flex shrink-0 flex-nowrap items-center gap-x-2 xl:gap-x-3">
                   <MetricItem
                     label={t.metrics.effl}
+                    compactLabel={locale === 'zh' ? '焦距' : undefined}
                     value={analysis.metrics.effl !== null ? `${analysis.metrics.effl.toFixed(2)} mm` : '∞'}
-                    onClick={() => setActiveConcept('effl')}
+                    onClick={() => openConcept('effl')}
                     locale={locale}
                   />
                   <MetricItem
                     label={t.metrics.bfl}
+                    compactLabel={locale === 'zh' ? '后截距' : undefined}
                     value={analysis.metrics.bfl !== null ? `${analysis.metrics.bfl.toFixed(2)} mm` : '—'}
-                    onClick={() => setActiveConcept('bfl')}
+                    onClick={() => openConcept('bfl')}
                     locale={locale}
                   />
                   <MetricItem
                     label={t.metrics.fnum}
+                    compactLabel={locale === 'zh' ? 'F数' : undefined}
                     value={analysis.metrics.fNumber !== null ? `F/${analysis.metrics.fNumber.toFixed(2)}` : '—'}
-                    onClick={() => setActiveConcept('fnum')}
+                    onClick={() => openConcept('fnum')}
                     locale={locale}
                   />
                   <MetricItem
                     label={t.metrics.rms}
+                    compactLabel={locale === 'zh' ? '光斑' : 'RMS'}
                     value={
                       analysis.metrics.rmsSpotUm < 1000
                         ? `${analysis.metrics.rmsSpotUm.toFixed(1)} µm`
                         : `${(analysis.metrics.rmsSpotUm / 1000).toFixed(2)} mm`
                     }
                     highlight={isDiffLimited ? 'emerald' : undefined}
-                    onClick={() => setActiveConcept('rms')}
+                    onClick={() => openConcept('rms')}
                     locale={locale}
                   />
                   {analysis.metrics.offAxisRmsSpotUm !== null && (
                     <MetricItem
                       label={locale === 'zh' ? '离轴 RMS' : 'Off-Axis RMS'}
+                      compactLabel={locale === 'zh' ? '离轴' : 'Off-Axis'}
                       value={
                         analysis.metrics.offAxisRmsSpotUm < 1000
                           ? `${analysis.metrics.offAxisRmsSpotUm.toFixed(1)} µm`
                           : `${(analysis.metrics.offAxisRmsSpotUm / 1000).toFixed(2)} mm`
                       }
-                      onClick={() => setActiveConcept('field')}
+                      onClick={() => openConcept('field')}
                       locale={locale}
                     />
                   )}
                   <MetricItem
                     label={t.metrics.lca}
+                    compactLabel={locale === 'zh' ? '色差' : 'LCA'}
                     value={analysis.metrics.lcaMm !== null ? `${analysis.metrics.lcaMm.toFixed(3)} mm` : '—'}
-                    onClick={() => setActiveConcept('lca')}
+                    onClick={() => openConcept('lca')}
                     locale={locale}
                   />
                   <MetricItem
                     label={t.metrics.lsa}
+                    compactLabel={locale === 'zh' ? '球差' : undefined}
                     value={analysis.metrics.lsaMm !== null ? `${analysis.metrics.lsaMm.toFixed(2)} mm` : '—'}
-                    onClick={() => setActiveConcept('lsa')}
+                    onClick={() => openConcept('lsa')}
                     locale={locale}
                   />
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setActiveConcept('throughput')}
+                  onClick={() => openConcept('throughput')}
+                  title={locale === 'zh' ? `点击查看「${t.metrics.throughput}」原理` : `Click to learn about ${t.metrics.throughput}`}
                   className="font-mono-num shrink-0 whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
                 >
-                  {t.metrics.throughput}:{' '}
+                  {locale === 'zh' ? (
+                    <>
+                      <span className="2xl:hidden">通过率</span>
+                      <span className="hidden 2xl:inline">{t.metrics.throughput}</span>
+                    </>
+                  ) : (
+                    t.metrics.throughput
+                  )}
+                  :{' '}
                   <span
                     className={
                       analysis.metrics.throughputPct < 90
@@ -1163,6 +1502,7 @@ export default function App() {
                 showPostScreenRays={showPostScreenRays}
                 onTogglePostScreenRays={() => setShowPostScreenRays((v) => !v)}
                 onChangeImageDistance={handleDragImageDistance}
+                onImageDragStart={() => recordWorkbenchSnapshot(prescriptionRef.current)}
                 selectedSurfaceIndex={selectedSurfaceIndex}
                 onSelectSurface={setSelectedSurfaceIndex}
                 onUserZoomFocus={() => applyWalkthroughAction('zoom_focus', prescription, analysis.metrics)}
@@ -1179,7 +1519,7 @@ export default function App() {
                 activeTab={analysisTab}
                 onTabChange={setAnalysisTab}
                 onAssignGlass={handleAssignGlass}
-                onOpenConcept={setActiveConcept}
+                onOpenConcept={openConcept}
                 theme={theme}
                 locale={locale}
               />
@@ -1191,12 +1531,13 @@ export default function App() {
               selectedSurfaceIndex={selectedSurfaceIndex}
               onSelectSurface={setSelectedSurfaceIndex}
               onChangePrescription={(next, action) => {
-                setPrescription(next)
+                const coalesceKey = prescriptionChangeKey(prescriptionRef.current, next, 'wb')
+                applyWorkbenchPrescription(next, { coalesceKey })
                 if (action) applyWalkthroughAction(action, next)
               }}
               onAutoFocus={handleAutoFocus}
               onOpenGallery={() => navigateTab('gallery')}
-              onOpenConcept={setActiveConcept}
+              onOpenConcept={openConcept}
               theme={theme}
               locale={locale}
             />
@@ -1263,37 +1604,44 @@ export default function App() {
                     handleSelectExplorePreset('achromatic-doublet')
                     exploreCanvasRef.current?.fitView()
                   }}
-                  onOpenConcept={setActiveConcept}
+                  onOpenConcept={openConcept}
                   locale={locale}
                 />
               )}
 
               {/* Explorer Friendly Telemetry Register (strict single-row horizontal scroll) */}
-              <div className="flex shrink-0 flex-nowrap items-center justify-between gap-x-4 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-1.5 text-xs">
-                <div className="flex shrink-0 flex-nowrap items-center gap-x-4">
+              <div className="flex shrink-0 flex-nowrap items-center justify-between gap-x-2 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs xl:gap-x-3 xl:px-3.5">
+                <div className="flex shrink-0 flex-nowrap items-center gap-x-2 xl:gap-x-3">
                   <MetricItem
                     label={locale === 'zh' ? '焦距' : 'Focal Length'}
                     value={exploreAnalysis.metrics.effl !== null ? `${exploreAnalysis.metrics.effl.toFixed(1)} mm` : '∞'}
-                    onClick={() => setActiveConcept('effl')}
+                    onClick={() => openConcept('effl')}
                     locale={locale}
                   />
                   <MetricItem
                     label={locale === 'zh' ? '聚焦清晰度' : 'Clarity'}
-                    value={
-                      exploreAnalysis.metrics.rmsSpotUm < 40
+                    value={(() => {
+                      const rms = exploreAnalysis.metrics.rmsSpotUm
+                      const spotText =
+                        rms < 40
+                          ? `${rms.toFixed(1)} µm`
+                          : rms < 1000
+                            ? `${rms.toFixed(0)} µm`
+                            : `${(rms / 1000).toFixed(2)} mm`
+                      return rms < 40
                         ? locale === 'zh'
-                          ? `非常清晰 (${exploreAnalysis.metrics.rmsSpotUm.toFixed(1)} µm)`
-                          : `Razor Sharp (${exploreAnalysis.metrics.rmsSpotUm.toFixed(1)} µm)`
-                        : exploreAnalysis.metrics.rmsSpotUm < 260
+                          ? `非常清晰 (${spotText})`
+                          : `Razor Sharp (${spotText})`
+                        : rms < 260
                           ? locale === 'zh'
-                            ? `较清晰 (${exploreAnalysis.metrics.rmsSpotUm.toFixed(0)} µm)`
-                            : `Good (${exploreAnalysis.metrics.rmsSpotUm.toFixed(0)} µm)`
+                            ? `较清晰 (${spotText})`
+                            : `Good (${spotText})`
                           : locale === 'zh'
-                            ? `较模糊 (${exploreAnalysis.metrics.rmsSpotUm.toFixed(0)} µm)`
-                            : `Blurry (${exploreAnalysis.metrics.rmsSpotUm.toFixed(0)} µm)`
-                    }
+                            ? `较模糊 (${spotText})`
+                            : `Blurry (${spotText})`
+                    })()}
                     highlight={exploreAnalysis.metrics.rmsSpotUm < 40 ? 'emerald' : undefined}
-                    onClick={() => setActiveConcept('rms')}
+                    onClick={() => openConcept('rms')}
                     locale={locale}
                   />
                   <MetricItem
@@ -1312,20 +1660,20 @@ export default function App() {
                         ? 'emerald'
                         : undefined
                     }
-                    onClick={() => setActiveConcept('lca')}
+                    onClick={() => openConcept('lca')}
                     locale={locale}
                   />
                   <MetricItem
                     label={locale === 'zh' ? '光束宽度' : 'Beam Width'}
                     value={`${explorePrescription.source.entrancePupilDiameter.toFixed(0)} mm`}
-                    onClick={() => setActiveConcept('epd')}
+                    onClick={() => openConcept('epd')}
                     locale={locale}
                   />
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setActiveConcept('throughput')}
+                  onClick={() => openConcept('throughput')}
                   className="font-mono-num shrink-0 whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
                 >
                   {t.metrics.throughput}:{' '}
@@ -1351,6 +1699,11 @@ export default function App() {
                 showPostScreenRays={showPostScreenRays}
                 onTogglePostScreenRays={() => setShowPostScreenRays((v) => !v)}
                 onChangeImageDistance={isMyopiaEyeModel(explorePrescription) ? undefined : handleExploreDragImageDistance}
+                onImageDragStart={
+                  isMyopiaEyeModel(explorePrescription)
+                    ? undefined
+                    : () => recordExploreSnapshot(explorePrescriptionRef.current)
+                }
                 selectedSurfaceIndex={exploreSelectedSurfaceIndex}
                 onSelectSurface={setExploreSelectedSurfaceIndex}
                 onUserZoomFocus={() => {
@@ -1365,6 +1718,7 @@ export default function App() {
                   }
                 }}
                 imagePlaneLabel={exploreImagePlaneLabel}
+                selectionMode="element"
                 theme={theme}
                 locale={locale}
               />
@@ -1376,7 +1730,7 @@ export default function App() {
                 activeTab={exploreAnalysisTab}
                 onTabChange={setExploreAnalysisTab}
                 onAssignGlass={handleExploreAssignGlass}
-                onOpenConcept={setActiveConcept}
+                onOpenConcept={openConcept}
                 theme={theme}
                 locale={locale}
               />
@@ -1392,15 +1746,21 @@ export default function App() {
               <ExplorerSidebar
                 prescription={explorePrescription}
                 metrics={exploreAnalysis.metrics}
+                selectedSurfaceIndex={exploreSelectedSurfaceIndex}
+                onSelectSurface={setExploreSelectedSurfaceIndex}
+                onFitView={() => window.setTimeout(() => exploreCanvasRef.current?.fitView(), 30)}
                 onSelectDiscovery={(id) => {
                   handleSelectExplorePreset(id)
                   window.setTimeout(() => exploreCanvasRef.current?.fitView(), 40)
                 }}
-                onChangePrescription={(next) => setExplorePrescription(next)}
+                onChangePrescription={(next) => {
+                  const coalesceKey = prescriptionChangeKey(explorePrescriptionRef.current, next, 'ex')
+                  applyExplorePrescription(next, { coalesceKey })
+                }}
                 onAutoFocus={handleExploreAutoFocus}
                 onOptimize={handleExploreOptimize}
                 onNewBlank={handleExploreNewBlank}
-                onOpenConcept={setActiveConcept}
+                onOpenConcept={openConcept}
                 theme={theme}
                 locale={locale}
               />
@@ -1441,19 +1801,19 @@ export default function App() {
                 setActiveCloudDesign(meta ?? null)
                 setGhostPrescription(null)
                 setShowGhost(false)
-                setPrescription(clonePrescription(p))
+                applyWorkbenchPrescription(clonePrescription(p))
                 setSelectedSurfaceIndex(0)
                 navigateTab('workbench')
               }}
               onOpenExplorePreset={(p) => {
                 setExploreGhostPrescription(null)
                 setExploreShowGhost(false)
-                setExplorePrescription(clonePrescription(p))
+                applyExplorePrescription(clonePrescription(p))
                 setExploreSelectedSurfaceIndex(0)
                 navigateTab('explore')
               }}
               onForkDesign={handleForkDesign}
-              onOpenPublishDrawer={() => setDrawerOpen(true)}
+              onOpenPublishDrawer={openDrawer}
               theme={theme}
               locale={locale}
             />
@@ -1466,12 +1826,9 @@ export default function App() {
         {drawerOpen && (
           <MyDesignsDrawer
             open={drawerOpen}
-            onClose={() => setDrawerOpen(false)}
+            onClose={closeDrawer}
             user={user}
-            onOpenAuth={() => {
-              setDrawerOpen(false)
-              setAuthModalOpen(true)
-            }}
+            onOpenAuth={openAuthModal}
             currentPrescription={prescription}
             currentMetrics={analysis.metrics}
             designs={myDesigns}
@@ -1481,7 +1838,7 @@ export default function App() {
             onLoadDesign={(d) => {
               setActiveChallenge(null)
               setActiveCloudDesign(d)
-              setPrescription(clonePrescription(d.prescription))
+              applyWorkbenchPrescription(clonePrescription(d.prescription))
               setSelectedSurfaceIndex(0)
               navigateTab('workbench')
               showToast(locale === 'zh' ? `已加载方案「${d.title}」` : `Loaded "${d.title}"`)
@@ -1515,7 +1872,7 @@ export default function App() {
         {authModalOpen && (
           <AuthModal
             open={authModalOpen}
-            onClose={() => setAuthModalOpen(false)}
+            onClose={closeAuthModal}
             onAuthenticated={async (u) => {
               setUser(u)
               await refreshCloudCollections(u)
@@ -1528,15 +1885,16 @@ export default function App() {
         {shareModalOpen && (
           <ShareExportModal
             open={shareModalOpen}
-            onClose={() => setShareModalOpen(false)}
+            onClose={closeShareModal}
             prescription={tab === 'explore' ? explorePrescription : prescription}
             activeCloudDesign={tab === 'explore' ? null : activeCloudDesign}
             onExportPng={() => (tab === 'explore' ? exploreCanvasRef : canvasRef).current?.exportPng() ?? null}
             onExportCompleted={() => applyWalkthroughAction('export_or_copy', prescription, analysis.metrics)}
+            mode={tab === 'explore' ? 'explore' : 'workbench'}
             onImportPrescription={(imported) => {
               setActiveChallenge(null)
               setActiveCloudDesign(null)
-              setPrescription(clonePrescription(imported))
+              applyWorkbenchPrescription(clonePrescription(imported))
               setSelectedSurfaceIndex(0)
               navigateTab('workbench')
               showToast(
@@ -1550,12 +1908,12 @@ export default function App() {
         )}
       </Suspense>
 
-      <ConceptPopover activeConcept={activeConcept} onSelectConcept={setActiveConcept} locale={locale} />
+      <ConceptPopover activeConcept={activeConcept} onSelectConcept={openConcept} locale={locale} />
 
       {toast && (
         <div
           role="status"
-          className="pointer-events-none fixed bottom-4 left-1/2 z-50 max-w-[92vw] -translate-x-1/2 border border-[var(--border-strong)] bg-[var(--bg-rail)] px-4 py-2 text-xs font-medium text-[var(--bg-rail-active)] animate-reveal lg:bottom-[224px] lg:left-[calc(54px+(100vw-466px)/2)]"
+          className="pointer-events-none fixed bottom-4 left-1/2 z-[60] max-w-[92vw] -translate-x-1/2 border border-[var(--border-strong)] bg-[var(--bg-rail)] px-4 py-2 text-xs font-medium text-[var(--bg-rail-active)] animate-reveal lg:bottom-[252px] lg:left-auto lg:right-[428px] lg:translate-x-0"
           style={{ boxShadow: 'var(--shadow-popover)' }}
         >
           {toast}
@@ -1602,12 +1960,14 @@ function RailButton({
 
 function MetricItem({
   label,
+  compactLabel,
   value,
   highlight,
   onClick,
   locale
 }: {
   label: string
+  compactLabel?: string
   value: string
   highlight?: 'emerald'
   onClick?: () => void
@@ -1617,11 +1977,18 @@ function MetricItem({
     <button
       type="button"
       onClick={onClick}
-      className="group flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-left"
+      className="group flex shrink-0 items-baseline gap-1 whitespace-nowrap text-left"
       title={locale === 'zh' ? `点击查看「${label}」原理` : `Click to learn about ${label}`}
     >
       <span className="whitespace-nowrap text-[11px] text-[var(--text-muted)] underline decoration-dotted underline-offset-4 transition-colors group-hover:text-[var(--accent-vermilion)]">
-        {label}
+        {compactLabel ? (
+          <>
+            <span className="2xl:hidden">{compactLabel}</span>
+            <span className="hidden 2xl:inline">{label}</span>
+          </>
+        ) : (
+          label
+        )}
       </span>
       <span
         className={`font-mono-num whitespace-nowrap text-xs font-semibold ${

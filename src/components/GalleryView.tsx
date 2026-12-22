@@ -29,6 +29,97 @@ export function GalleryView({
 }: GalleryViewProps) {
   const t = COPY[locale]
   const cloudConfigured = isCloudBackendConfigured()
+  const showCommunityFirst = loading || publicDesigns.length > 0
+
+  const communitySection = (
+    <section className={showCommunityFirst ? 'mb-9' : 'mt-9'}>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+          <Globe className="h-3.5 w-3.5 text-[var(--accent-emerald)]" />
+          <span>{locale === 'zh' ? '社区公开发布方案' : 'Community Published Plates'}</span>
+        </h2>
+        <span className="font-mono-num text-xs text-[var(--text-muted)]">{publicDesigns.length}</span>
+      </div>
+
+      {loading ? (
+        <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-muted)]">
+          {locale === 'zh'
+            ? '正在从 AWS Amplify 云端加载社区公开方案...'
+            : 'Loading public optical designs from AWS Amplify Cloud...'}
+        </div>
+      ) : publicDesigns.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border border-[var(--border-strong)] bg-[var(--bg-panel)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+          <span>{t.gallery.emptyPublic}</span>
+          <button
+            type="button"
+            onClick={onOpenPublishDrawer}
+            className="inline-flex shrink-0 items-center gap-1.5 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-hover)]"
+          >
+            <UploadCloud className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span>{t.gallery.publishMine}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 border-l border-t border-[var(--border-strong)] md:grid-cols-2 lg:grid-cols-3">
+          {publicDesigns.map((d) => (
+            <article
+              key={d.id}
+              className="flex flex-col justify-between border-b border-r border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 transition-colors hover:bg-[var(--bg-elevated)]/40"
+            >
+              <div>
+                <MiniRayPreview prescription={d.prescription} theme={theme} />
+                <h3 className="font-serif-plate mt-3 text-base font-semibold text-[var(--text-primary)]">
+                  {locale === 'zh' && d.prescription.titleZh && d.title === d.prescription.title
+                    ? d.prescription.titleZh
+                    : d.title}
+                </h3>
+                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                  {locale === 'zh' && d.author_name === 'Local Builder' ? '本地创作者' : d.author_name} ·{' '}
+                  {d.prescription.surfaces.length} {locale === 'zh' ? '个表面' : 'surfaces'}
+                </div>
+                {d.description && (
+                  <p className="mt-1.5 line-clamp-2 text-xs text-[var(--text-secondary)]">{d.description}</p>
+                )}
+
+                <div className="font-mono-num mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
+                  <span>
+                    {locale === 'zh' ? '焦距 ' : 'EFFL '}
+                    {d.metrics.effl != null ? `${d.metrics.effl.toFixed(1)}mm` : '—'}
+                  </span>
+                  <span>
+                    {locale === 'zh' ? '光斑 ' : 'RMS '}
+                    {d.metrics.rmsSpotUm != null ? `${d.metrics.rmsSpotUm.toFixed(1)}µm` : '—'}
+                  </span>
+                  <span>
+                    {d.fork_count} {t.gallery.forks}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenPrescription(d.prescription, d)}
+                  className="flex flex-1 items-center justify-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                >
+                  <Play className="h-3 w-3" />
+                  <span>{t.gallery.openBench}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onForkDesign(d)}
+                  className="flex flex-1 items-center justify-center gap-1 bg-[var(--accent-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)]"
+                >
+                  <GitFork className="h-3 w-3" />
+                  <span>{t.gallery.forkRemix}</span>
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  )
 
   return (
     <div className="flex-1 overflow-y-auto bg-[var(--bg-bench)] px-5 py-7 sm:px-9">
@@ -55,86 +146,8 @@ export function GalleryView({
           </button>
         </div>
 
-        {/* Community Published Designs */}
-        <section className="mb-9">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              <Globe className="h-3.5 w-3.5 text-[var(--accent-emerald)]" />
-              <span>{locale === 'zh' ? '社区公开发布方案' : 'Community Published Plates'}</span>
-            </h2>
-            <span className="font-mono-num text-xs text-[var(--text-muted)]">{publicDesigns.length}</span>
-          </div>
-
-          {loading ? (
-            <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-muted)]">
-              {locale === 'zh'
-                ? '正在从 AWS Amplify 云端加载社区公开方案...'
-                : 'Loading public optical designs from AWS Amplify Cloud...'}
-            </div>
-          ) : publicDesigns.length === 0 ? (
-            <div className="border border-[var(--border-strong)] bg-[var(--bg-panel)] p-6 text-center text-xs text-[var(--text-secondary)]">
-              {t.gallery.emptyPublic}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 border-l border-t border-[var(--border-strong)] md:grid-cols-2 lg:grid-cols-3">
-              {publicDesigns.map((d) => (
-                <article
-                  key={d.id}
-                  className="flex flex-col justify-between border-b border-r border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 transition-colors hover:bg-[var(--bg-elevated)]/40"
-                >
-                  <div>
-                    <MiniRayPreview prescription={d.prescription} theme={theme} />
-                    <h3 className="font-serif-plate mt-3 text-base font-semibold text-[var(--text-primary)]">
-                      {locale === 'zh' && d.prescription.titleZh && d.title === d.prescription.title
-                        ? d.prescription.titleZh
-                        : d.title}
-                    </h3>
-                    <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                      {locale === 'zh' && d.author_name === 'Local Builder' ? '本地创作者' : d.author_name} ·{' '}
-                      {d.prescription.surfaces.length} {locale === 'zh' ? '个表面' : 'surfaces'}
-                    </div>
-                    {d.description && (
-                      <p className="mt-1.5 line-clamp-2 text-xs text-[var(--text-secondary)]">{d.description}</p>
-                    )}
-
-                    <div className="font-mono-num mt-3 flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
-                      <span>
-                        {locale === 'zh' ? '焦距 ' : 'EFFL '}
-                        {d.metrics.effl != null ? `${d.metrics.effl.toFixed(1)}mm` : '—'}
-                      </span>
-                      <span>
-                        {locale === 'zh' ? '光斑 ' : 'RMS '}
-                        {d.metrics.rmsSpotUm != null ? `${d.metrics.rmsSpotUm.toFixed(1)}µm` : '—'}
-                      </span>
-                      <span>
-                        {d.fork_count} {t.gallery.forks}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-2 border-t border-[var(--border-subtle)] pt-3">
-                    <button
-                      type="button"
-                      onClick={() => onOpenPrescription(d.prescription, d)}
-                      className="flex flex-1 items-center justify-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-bench)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-                    >
-                      <Play className="h-3 w-3" />
-                      <span>{t.gallery.openBench}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onForkDesign(d)}
-                      className="flex flex-1 items-center justify-center gap-1 bg-[var(--accent-primary)] px-2.5 py-1.5 text-xs font-semibold text-[var(--accent-primary-ink)] hover:bg-[var(--accent-primary-hover)]"
-                    >
-                      <GitFork className="h-3 w-3" />
-                      <span>{t.gallery.forkRemix}</span>
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
+        {/* Community Published Designs (top when populated or loading; reference presets own first fold when empty) */}
+        {showCommunityFirst && communitySection}
 
         {/* Built-In Engineering Reference Presets */}
         <section className="mb-9">
@@ -266,6 +279,8 @@ export function GalleryView({
             })}
           </div>
         </section>
+
+        {!showCommunityFirst && communitySection}
       </div>
     </div>
   )

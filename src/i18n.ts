@@ -93,14 +93,14 @@ export const COPY = {
     gallery: {
       heading: 'Community & Reference Optics Library',
       subtitle:
-        'Explore public optical prescriptions published to AWS Amplify Data (AppSync + DynamoDB) or inspect classic textbook objectives. Open any lens on your bench or fork it to experiment.',
+        'Explore community optical designs synced via AWS Amplify or inspect classic textbook objectives. Open any lens on your bench or fork it to experiment.',
       openBench: 'Inspect',
       forkRemix: 'Fork & Edit',
       publishMine: 'Publish Current Bench',
       forks: 'forks',
-      cloudLive: 'Synced with AWS Amplify Cloud (Cognito + AppSync/DynamoDB)',
-      localNote: 'Showing built-in references + local designs (deploy Amplify backend to sync globally)',
-      emptyPublic: 'No community designs published yet. Sign in and publish the first one!'
+      cloudLive: 'Synced with AWS Amplify Cloud',
+      localNote: 'Local offline mode — showing built-in references and browser-saved designs',
+      emptyPublic: 'No community designs published yet. Share your current bench to publish the first one!'
     },
     drawer: {
       title: 'Saved Benches & Snapshots',
@@ -125,7 +125,8 @@ export const COPY = {
       signInTitle: 'Sign In to OpticBench',
       signUpTitle: 'Create OpticBench Account',
       subtitleCloud: 'Sync your designs and lab progress across devices (powered by AWS Amplify).',
-      subtitleLocal: 'Backend outputs not found in this local build — designs save locally in browser storage.',
+      subtitleLocal:
+        'Running in local offline mode — your designs, snapshots, and lab progress are saved directly in this browser.',
       nameLabel: 'Display Name',
       emailLabel: 'Email',
       passwordLabel: 'Password (min 8 chars)',
@@ -242,14 +243,14 @@ export const COPY = {
     gallery: {
       heading: '社区共享与经典光学方案库',
       subtitle:
-        '浏览发布到 AWS Amplify 云端（AppSync + DynamoDB）的公开光学处方，或一键检视经典教材镜头，支持打开查看与派生改造。',
+        '浏览社区公开分享的光学方案，或一键检视经典教材镜头，支持直接打开与派生改造（AWS Amplify 云端驱动）。',
       openBench: '打开检视',
       forkRemix: '派生改造',
       publishMine: '发布当前光路',
       forks: '次派生',
-      cloudLive: '已直连 AWS Amplify 云端（Cognito + AppSync/DynamoDB）',
-      localNote: '当前展示内置经典库与本地保存方案（部署 Amplify 后端后自动全球同步）',
-      emptyPublic: '社区暂未发布公开方案，登录并发布第一个光学设计吧！'
+      cloudLive: '已连接 AWS Amplify 云端同步',
+      localNote: '当前为本地离线模式，展示内置经典库与浏览器本地保存方案',
+      emptyPublic: '社区暂未发布公开方案，保存并分享你的当前光路成为第一个吧！'
     },
     drawer: {
       title: '我的方案与历史快照',
@@ -274,7 +275,7 @@ export const COPY = {
       signInTitle: '登录 OpticBench',
       signUpTitle: '注册 OpticBench 账号',
       subtitleCloud: '使用云端账号跨设备安全同步你的光学方案与实验进度（AWS Amplify 云端驱动）',
-      subtitleLocal: '当前本地构建尚未生成 amplify_outputs.json，数据将保存在浏览器本地存储中。',
+      subtitleLocal: '当前为本地离线模式，你的方案、快照与闯关记录均安全保存在本机浏览器中。',
       nameLabel: '显示昵称',
       emailLabel: '邮箱地址',
       passwordLabel: '密码（至少 8 位）',

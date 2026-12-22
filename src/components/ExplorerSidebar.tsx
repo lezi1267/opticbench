@@ -1,18 +1,30 @@
+import React from 'react'
 import {
   Camera,
   Eye,
   Focus,
   Glasses,
+  Layers,
   Lightbulb,
   Plus,
   Search,
   Sparkles,
   Sun,
-  Telescope
+  Telescope,
+  X
 } from 'lucide-react'
 import { Locale, localizeMaterialName } from '../i18n'
-import { isGlassMedium } from '../optics/glasses'
 import { ConceptId } from '../optics/glossary'
+import {
+  MAX_EXPLORE_ELEMENTS,
+  ExploreElementKind,
+  ExploreElementType,
+  ExploreOpticalElement,
+  appendExploreElement,
+  findSelectedExploreElement,
+  listExploreElements,
+  removeExploreElement
+} from '../optics/exploreBuilder'
 import {
   applyMyopiaGlasses,
   isMyopiaEyeModel,
@@ -21,7 +33,6 @@ import {
 import {
   OpticalMetrics,
   OpticalPrescription,
-  OpticalSurface,
   WAVELENGTHS,
   WAVELENGTH_ORDER,
   WavelengthId
@@ -30,6 +41,9 @@ import {
 interface ExplorerSidebarProps {
   prescription: OpticalPrescription
   metrics: OpticalMetrics
+  selectedSurfaceIndex: number
+  onSelectSurface: (index: number) => void
+  onFitView: () => void
   onSelectDiscovery: (presetId: string) => void
   onChangePrescription: (next: OpticalPrescription) => void
   onAutoFocus: () => void
@@ -53,15 +67,37 @@ const FRIENDLY_MATERIALS = [
   { id: 'N-BK7', label: 'Regular Glass', labelZh: '普通光学玻璃', note: 'N-BK7' },
   { id: 'N-SF6', label: 'Rainbow Crystal', labelZh: '彩虹重水晶', note: 'N-SF6' },
   { id: 'PMMA', label: 'Eyeglass Plastic', labelZh: '树脂镜片', note: 'PMMA' },
-  { id: 'CAF2', label: 'Ultra-Clear Fluorite', labelZh: '无色边萤石', note: 'CaF2' },
-  { id: 'MIRROR', label: 'Reflective Mirror', labelZh: '反光镜面', note: 'MIRROR' }
+  { id: 'CAF2', label: 'Ultra-Clear Fluorite', labelZh: '无色边萤石', note: 'CaF2' }
 ]
+
+function num(value: string, key?: string): React.ReactNode {
+  return (
+    <strong key={key} className="font-mono-num font-semibold text-[var(--text-primary)]">
+      {value}
+    </strong>
+  )
+}
+
+function getElementKindLabel(kind: ExploreElementType, isZh: boolean): string {
+  switch (kind) {
+    case 'convex':
+      return isZh ? '凸透镜' : 'Convex'
+    case 'concave':
+      return isZh ? '凹透镜' : 'Concave'
+    case 'flat':
+      return isZh ? '平面镜片' : 'Flat Lens'
+    case 'doublet':
+      return isZh ? '双合镜' : 'Doublet'
+    case 'mirror':
+      return isZh ? '反光镜' : 'Mirror'
+  }
+}
 
 function getPhysicsStory(
   p: OpticalPrescription,
   m: OpticalMetrics,
   isZh: boolean
-): { headline: string; body: string; tone: 'emerald' | 'amber' | 'vermilion' | 'navy' } {
+): { headline: string; body: React.ReactNode; tone: 'emerald' | 'amber' | 'vermilion' | 'navy' } {
   const isBlank = p.surfaces.length === 1 && p.surfaces[0].material === 'AIR' && p.surfaces[0].radius === null
   if (isBlank) {
     return {
@@ -87,11 +123,19 @@ function getPhysicsStory(
       }
     }
     if (!wearing || focusGap > 2.2) {
+      const gapText = `${Math.max(1, focusGap).toFixed(1)} mm`
       return {
         headline: isZh ? '近视眼模糊：光线聚在视网膜前面了' : 'Nearsighted Blur: Focus Is In Front of the Retina',
-        body: isZh
-          ? `远处来的平行光在到达视网膜前约 ${Math.max(1, focusGap).toFixed(1)} mm 就提前交叉，打到视网膜时又散开成模糊光斑。试着点下方「戴上近视凹透镜」看看变化！`
-          : `Parallel rays cross ~${Math.max(1, focusGap).toFixed(1)} mm BEFORE reaching the retina, spreading into a blurry spot. Click "Put On Concave Glasses" below!`,
+        body: isZh ? (
+          <>
+            远处来的平行光在到达视网膜前约 {num(gapText)} 就提前交叉，打到视网膜时又散开成模糊光斑。试着点下方「戴上近视凹透镜」看看变化！
+          </>
+        ) : (
+          <>
+            Parallel rays cross ~{num(gapText)} BEFORE reaching the retina, spreading into a blurry spot. Click
+            &quot;Put On Concave Glasses&quot; below!
+          </>
+        ),
         tone: 'vermilion'
       }
     }
@@ -116,40 +160,75 @@ function getPhysicsStory(
   }
 
   const lastSurf = p.surfaces[p.surfaces.length - 1]
-  if (m.bestFocusThickness !== null && Math.abs(lastSurf.thickness - m.bestFocusThickness) > 3.5) {
-    const diff = lastSurf.thickness - m.bestFocusThickness
-    const inFront = diff > 0
+  const samePropagationSide =
+    m.bestFocusThickness !== null && (lastSurf.thickness < 0) === (m.bestFocusThickness < 0)
+  if (
+    samePropagationSide &&
+    m.bestFocusThickness !== null &&
+    Math.abs(lastSurf.thickness - m.bestFocusThickness) > 3.5
+  ) {
+    const isReflective = lastSurf.thickness < 0
+    const gapMm = Math.abs(lastSurf.thickness - m.bestFocusThickness)
+    const gapText = `${gapMm.toFixed(1)} mm`
+    const tooFar = isReflective
+      ? lastSurf.thickness < m.bestFocusThickness
+      : lastSurf.thickness > m.bestFocusThickness
+    const slideRight = m.bestFocusThickness > lastSurf.thickness
+    const slideActionZh = slideRight ? (tooFar ? '往右移近' : '往右移远') : tooFar ? '往左移近' : '往左移远'
     return {
       headline: isZh
-        ? inFront
-          ? '屏幕离得太远了（焦点在屏幕前面）'
+        ? tooFar
+          ? '屏幕离得太远了（光线已提前交叉）'
           : '屏幕离得太近了（光线还没聚拢）'
-        : inFront
+        : tooFar
           ? 'Screen Is Too Far (Rays Crossed Early)'
           : 'Screen Is Too Close (Rays Still Converging)',
-      body: isZh
-        ? `把下方「屏幕位置」${inFront ? '往左移近' : '往右移远'}约 ${Math.abs(diff).toFixed(1)} mm（或点「自动对焦」），就能看到光斑瞬间收成一个发亮小点！`
-        : `Slide Screen Position ${inFront ? 'closer by' : 'farther by'} ~${Math.abs(diff).toFixed(1)} mm (or click Auto-Focus) to catch the sharpest bright dot!`,
+      body: isZh ? (
+        <>
+          把下方「屏幕位置」{slideActionZh}约 {num(gapText)}（或在画布拖动屏幕 / 点「自动对焦」），就能看到光斑瞬间收成一个发亮小点！
+        </>
+      ) : (
+        <>
+          Slide Screen Position {tooFar ? 'closer by' : 'farther by'} ~{num(gapText)} (or drag the screen / click
+          Auto-Focus) to catch the sharpest bright dot!
+        </>
+      ),
       tone: 'amber'
     }
   }
 
   if (m.lcaMm !== null && Math.abs(m.lcaMm) >= 0.8) {
+    const lcaText = `${Math.abs(m.lcaMm).toFixed(2)} mm`
     return {
       headline: isZh ? '发现彩虹色散！蓝光比红光拐弯更猛' : 'Rainbow Color Split! Blue Bends Harder Than Red',
-      body: isZh
-        ? `蓝光和红光的焦点分开了 ${Math.abs(m.lcaMm).toFixed(2)} mm——这就是为什么单块玻璃总会带一圈彩虹边！点画布右上角「放大焦点」看得更清楚。`
-        : `Blue and red light focus ${Math.abs(m.lcaMm).toFixed(2)} mm apart — that's why single lenses create rainbow fringes! Click "Zoom Focus" on the bench to see up close.`,
+      body: isZh ? (
+        <>
+          蓝光和红光的焦点分开了 {num(lcaText)}——这就是为什么单块玻璃总会带一圈彩虹边！点画布右上角「放大焦点」看得更清楚。
+        </>
+      ) : (
+        <>
+          Blue and red light focus {num(lcaText)} apart — that&apos;s why single lenses create rainbow fringes! Click
+          &quot;Zoom Focus&quot; on the bench to see up close.
+        </>
+      ),
       tone: 'vermilion'
     }
   }
 
   if (m.rmsSpotUm < 35 && (m.lcaMm === null || Math.abs(m.lcaMm) < 0.25)) {
+    const spotText = `${m.rmsSpotUm.toFixed(1)} µm`
     return {
       headline: isZh ? '清晰度满分！蓝黄红三色完美合焦' : 'Razor Sharp! All Colors Converge Together',
-      body: isZh
-        ? `当前光斑仅 ${m.rmsSpotUm.toFixed(1)} µm（比一根头发丝还细得多），几乎没有彩虹色边，已经达到望远镜级清晰度！`
-        : `Spot size is just ${m.rmsSpotUm.toFixed(1)} µm (far thinner than a human hair) with virtually zero color fringe — telescope-grade clarity!`,
+      body: isZh ? (
+        <>
+          当前光斑仅 {num(spotText)}（比一根头发丝还细得多），几乎没有彩虹色边，已经达到望远镜级清晰度！
+        </>
+      ) : (
+        <>
+          Spot size is just {num(spotText)} (far thinner than a human hair) with virtually zero color fringe —
+          telescope-grade clarity!
+        </>
+      ),
       tone: 'emerald'
     }
   }
@@ -166,6 +245,9 @@ function getPhysicsStory(
 export function ExplorerSidebar({
   prescription,
   metrics,
+  selectedSurfaceIndex,
+  onSelectSurface,
+  onFitView,
   onSelectDiscovery,
   onChangePrescription,
   onAutoFocus,
@@ -232,31 +314,33 @@ export function ExplorerSidebar({
     }
   ]
 
-  const firstOpticalIdx = prescription.surfaces.findIndex(
-    (s) => isGlassMedium(s.material) || s.material === 'MIRROR'
-  )
-  const primarySurf = firstOpticalIdx >= 0 ? prescription.surfaces[firstOpticalIdx] : prescription.surfaces[0]
+  const elements = listExploreElements(prescription.surfaces)
+  const selectedElement = findSelectedExploreElement(elements, selectedSurfaceIndex)
   const lastSurf = prescription.surfaces[prescription.surfaces.length - 1]
-  const isSimpleSinglet =
-    !isMyopia &&
-    prescription.surfaces.length === 2 &&
-    isGlassMedium(prescription.surfaces[0].material) &&
-    prescription.surfaces[1].material === 'AIR'
+
+  const selectedPrimarySurf =
+    selectedElement !== null ? prescription.surfaces[selectedElement.startSurfaceIndex] : null
+  const selectedMaterial = selectedPrimarySurf?.material ?? null
 
   // Curvature slider (-0.025 concave .. +0.025 convex for lenses, or mirror power)
-  const primaryCurv =
-    primarySurf && primarySurf.radius !== null && Math.abs(primarySurf.radius) > 1e-6
-      ? 1 / primarySurf.radius
+  const selectedCurv =
+    selectedPrimarySurf &&
+    selectedPrimarySurf.radius !== null &&
+    Math.abs(selectedPrimarySurf.radius) > 1e-6
+      ? 1 / selectedPrimarySurf.radius
       : 0
 
   const handleCurveChange = (curv: number) => {
+    if (!selectedElement) return
     const clamped = Math.max(-0.025, Math.min(0.025, curv))
     const nextR = Math.abs(clamped) < 0.0004 ? null : Number((1 / clamped).toFixed(1))
+    const start = selectedElement.startSurfaceIndex
+    const end = selectedElement.endSurfaceIndex
     const surfaces = prescription.surfaces.map((s, idx) => {
-      if (isSimpleSinglet) {
-        if (idx === 0) return { ...s, radius: nextR }
-        if (idx === 1) return { ...s, radius: nextR === null ? null : -nextR }
-      } else if (idx === Math.max(0, firstOpticalIdx)) {
+      if (selectedElement.isSimpleSinglet) {
+        if (idx === start) return { ...s, radius: nextR }
+        if (idx === end) return { ...s, radius: nextR === null ? null : -nextR }
+      } else if (idx === start) {
         return { ...s, radius: nextR }
       }
       return s
@@ -283,14 +367,25 @@ export function ExplorerSidebar({
     onChangePrescription(next)
   }
 
+  const handleAddElement = (kind: ExploreElementKind) => {
+    const res = appendExploreElement(prescription, kind)
+    if (!res.added) return
+    onChangePrescription(res.prescription)
+    onSelectSurface(res.selectedSurfaceIndex)
+    onFitView()
+  }
+
+  const handleRemoveElement = (element: ExploreOpticalElement) => {
+    const res = removeExploreElement(prescription, element)
+    onChangePrescription(res.prescription)
+    onSelectSurface(res.selectedSurfaceIndex)
+    onFitView()
+  }
+
   const handleMaterialPick = (matId: string) => {
-    if (matId === 'MIRROR') {
-      onSelectDiscovery('parabolic-telescope')
-      return
-    }
-    if (firstOpticalIdx < 0) return
+    if (!selectedElement || selectedElement.kind === 'mirror') return
     const surfaces = prescription.surfaces.map((s, idx) =>
-      idx === firstOpticalIdx ? { ...s, material: matId } : s
+      idx === selectedElement.startSurfaceIndex ? { ...s, material: matId } : s
     )
     onChangePrescription({ ...prescription, surfaces })
   }
@@ -306,40 +401,6 @@ export function ExplorerSidebar({
     })
   }
 
-  const insertSimpleLens = (kind: 'convex' | 'concave') => {
-    const now = Date.now()
-    const R = kind === 'convex' ? 75 : -85
-    const s1: OpticalSurface = {
-      id: `k-${now}-1`,
-      label: kind === 'convex' ? 'Convex Front' : 'Concave Front',
-      radius: R,
-      thickness: kind === 'convex' ? 8 : 4,
-      semiDiameter: 18,
-      conic: 0,
-      material: 'N-BK7',
-      isStop: true,
-      varRadius: true
-    }
-    const s2: OpticalSurface = {
-      id: `k-${now}-2`,
-      label: kind === 'convex' ? 'Convex Rear' : 'Concave Rear',
-      radius: -R,
-      thickness: 72,
-      semiDiameter: 18,
-      conic: 0,
-      material: 'AIR',
-      varRadius: true,
-      varThickness: true
-    }
-    onChangePrescription({
-      ...prescription,
-      id: `explorer-${kind}-${now}`,
-      title: kind === 'convex' ? 'Custom Convex Lens' : 'Custom Concave Lens',
-      titleZh: kind === 'convex' ? '自定义凸透镜（聚光）' : '自定义凹透镜（发散）',
-      surfaces: [s1, s2]
-    })
-  }
-
   const storyBorder =
     story.tone === 'emerald'
       ? 'border-[var(--accent-emerald)]/50 bg-[var(--accent-emerald)]/8'
@@ -352,21 +413,55 @@ export function ExplorerSidebar({
   const screenMin = lastSurf.thickness < 0 ? -240 : 10
   const screenMax = lastSurf.thickness < 0 ? -15 : 220
 
+  const stackButtons = (
+    <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+      {(
+        [
+          { kind: 'convex', labelZh: '凸透镜', label: 'Convex', accent: 'text-[var(--accent-primary)]' },
+          { kind: 'concave', labelZh: '凹透镜', label: 'Concave', accent: 'text-[var(--accent-vermilion)]' },
+          { kind: 'mirror', labelZh: '反光镜', label: 'Mirror', accent: 'text-[var(--accent-amber)]' }
+        ] as Array<{ kind: ExploreElementKind; labelZh: string; label: string; accent: string }>
+      ).map((item) => {
+        const limitReached = elements.length >= MAX_EXPLORE_ELEMENTS
+        const limitTitle = isZh
+          ? '最多叠加 6 组元件，可先移除不需要的镜片'
+          : 'Up to 6 elements — remove one to add more'
+        return (
+          <button
+            key={item.kind}
+            type="button"
+            onClick={() => handleAddElement(item.kind)}
+            disabled={limitReached}
+            title={limitReached ? limitTitle : undefined}
+            className={`flex items-center justify-center gap-1 border py-1 font-medium transition-colors ${
+              limitReached
+                ? 'cursor-not-allowed border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-muted)] opacity-45'
+                : 'border-[var(--border-strong)] bg-[var(--bg-panel)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+            }`}
+          >
+            <Plus className={`h-3 w-3 ${limitReached ? 'text-[var(--text-muted)]' : item.accent}`} />
+            <span>{isZh ? item.labelZh : item.label}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+
   return (
     <aside className="flex h-full w-full flex-col border-l border-[var(--border-strong)] bg-[var(--bg-panel)] lg:w-[412px] lg:shrink-0">
       {/* 1. Live Plain-Language Physics Storyteller */}
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-chrome)] px-3.5 py-3">
-        <div className={`border px-3 py-2.5 ${storyBorder}`}>
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-chrome)] px-3 py-2.5">
+        <div className={`border px-3 py-2 ${storyBorder}`}>
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
             <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[var(--accent-vermilion)]" />
             <span>{story.headline}</span>
           </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">{story.body}</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-primary)]/90">{story.body}</p>
         </div>
       </div>
 
       {/* Scrollable Kid-Friendly Playground Controls */}
-      <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3">
+      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-2.5">
         {/* 2. Everyday Optical Toys Picker */}
         <div>
           <div className="mb-1.5 flex items-center justify-between">
@@ -389,7 +484,7 @@ export function ExplorerSidebar({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectDiscovery(item.id)}
-                  className={`flex items-start gap-2 border px-2.5 py-2 text-left transition-colors ${
+                  className={`flex items-start gap-2 border px-2.5 py-1.5 text-left transition-colors ${
                     active
                       ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
                       : 'border-[var(--border-subtle)] bg-[var(--bg-bench)] text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
@@ -416,67 +511,146 @@ export function ExplorerSidebar({
 
         {/* 3. Interactive Myopia Glasses Control OR Lens Curve + Screen Sliders */}
         {isMyopia ? (
-          <div className="border border-[var(--accent-primary)]/40 bg-[var(--bg-bench)] p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                <Glasses className="h-4 w-4 text-[var(--accent-vermilion)]" />
-                <span>{isZh ? '近视眼镜实验室' : 'Myopia Glasses Control'}</span>
-              </div>
-              <span className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
-                {wearingGlasses ? (isZh ? '已戴凹透镜' : 'Glasses ON') : isZh ? '未戴眼镜' : 'Glasses OFF'}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onChangePrescription(applyMyopiaGlasses(prescription, !wearingGlasses))}
-              className={`mt-2.5 flex w-full items-center justify-center gap-1.5 py-2 text-xs font-semibold transition-colors ${
-                wearingGlasses
-                  ? 'border border-[var(--border-strong)] bg-[var(--bg-panel)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
-                  : 'bg-[var(--accent-vermilion)] text-white hover:bg-[var(--accent-vermilion-hover)]'
-              }`}
-            >
-              <Glasses className="h-3.5 w-3.5" />
-              <span>
-                {wearingGlasses
-                  ? isZh
-                    ? '摘下近视眼镜（对比模糊效果）'
-                    : 'Take Off Glasses (Compare Blur)'
-                  : isZh
-                    ? '戴上近视凹透镜（立刻矫正聚焦）'
-                    : 'Put On Concave Glasses (Fix Focus)'}
-              </span>
-            </button>
-
-            <div className="mt-3">
-              <div className="mb-1 flex items-center justify-between text-[11px]">
-                <span className="text-[var(--text-secondary)]">
-                  {isZh ? '调节眼镜度数（凹透镜弯度）' : 'Eyeglass Prescription Strength'}
-                </span>
-                <span className="font-mono-num font-semibold text-[var(--text-primary)]">
-                  {myopiaStrength === 0 ? (isZh ? '0°（平光）' : '0 (Flat)') : `−${myopiaStrength * 50}°`}
+          <div className="space-y-2.5">
+            <div className="border border-[var(--accent-primary)]/40 bg-[var(--bg-bench)] p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                  <Glasses className="h-4 w-4 text-[var(--accent-vermilion)]" />
+                  <span>{isZh ? '近视眼镜实验室' : 'Myopia Glasses Control'}</span>
+                </div>
+                <span className="font-mono-num text-[10px] font-semibold text-[var(--text-muted)]">
+                  {wearingGlasses ? (isZh ? '已戴凹透镜' : 'Glasses ON') : isZh ? '未戴眼镜' : 'Glasses OFF'}
                 </span>
               </div>
-              <input
-                type="range"
-                min={0}
-                max={16}
-                step={1}
-                value={myopiaStrength}
-                onChange={(e) => handleMyopiaStrength(Number(e.target.value))}
-                className="bench-slider"
-              />
-              <div className="mt-1 flex justify-between text-[10px] text-[var(--text-muted)]">
-                <span>{isZh ? '平光玻璃' : 'Flat'}</span>
-                <span>{isZh ? '刚好清晰（−500°）' : 'Ideal (−500°)'}</span>
-                <span>{isZh ? '度数过深' : 'Too Strong'}</span>
+
+              <button
+                type="button"
+                onClick={() => onChangePrescription(applyMyopiaGlasses(prescription, !wearingGlasses))}
+                className={`mt-2 flex w-full items-center justify-center gap-1.5 py-1.5 text-xs font-semibold transition-colors ${
+                  wearingGlasses
+                    ? 'border border-[var(--border-strong)] bg-[var(--bg-panel)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                    : 'bg-[var(--accent-vermilion)] text-white hover:bg-[var(--accent-vermilion-hover)]'
+                }`}
+              >
+                <Glasses className="h-3.5 w-3.5" />
+                <span>
+                  {wearingGlasses
+                    ? isZh
+                      ? '摘下近视眼镜（对比模糊效果）'
+                      : 'Take Off Glasses (Compare Blur)'
+                    : isZh
+                      ? '戴上近视凹透镜（立刻矫正聚焦）'
+                      : 'Put On Concave Glasses (Fix Focus)'}
+                </span>
+              </button>
+
+              <div className="mt-2.5">
+                <div className="mb-1 flex items-center justify-between text-[11px]">
+                  <span className="text-[var(--text-secondary)]">
+                    {isZh ? '调节眼镜度数（凹透镜弯度）' : 'Eyeglass Prescription Strength'}
+                  </span>
+                  <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                    {myopiaStrength === 0 ? (isZh ? '0°（平光）' : '0 (Flat)') : `−${myopiaStrength * 50}°`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={16}
+                  step={1}
+                  value={myopiaStrength}
+                  onChange={(e) => handleMyopiaStrength(Number(e.target.value))}
+                  className="bench-slider"
+                />
+                <div className="mt-1 flex justify-between text-[10px] text-[var(--text-muted)]">
+                  <span>{isZh ? '平光玻璃' : 'Flat'}</span>
+                  <span>{isZh ? '刚好清晰（−500°）' : 'Ideal (−500°)'}</span>
+                  <span>{isZh ? '度数过深' : 'Too Strong'}</span>
+                </div>
               </div>
             </div>
+            {/* Keep the 3 stack buttons accessible below the Myopia Glasses card */}
+            {stackButtons}
           </div>
         ) : (
-          <div className="space-y-3 border border-[var(--border-subtle)] bg-[var(--bg-bench)] p-3">
+          <div className="space-y-2.5 border border-[var(--border-subtle)] bg-[var(--bg-bench)] p-2.5">
+            {/* Unified Bench Elements: chips + stack buttons */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--text-secondary)]">
+                  <Layers className="h-3.5 w-3.5 text-[var(--accent-vermilion)]" />
+                  <span>{isZh ? '台面元件' : 'Bench Elements'}</span>
+                </span>
+                <span
+                  className="font-mono-num text-[10px] text-[var(--text-muted)]"
+                  title={
+                    isZh
+                      ? '支持多片叠加（最多 6 组元件）'
+                      : 'Stackable — up to 6 optical elements'
+                  }
+                >
+                  {isZh
+                    ? `支持多片叠加（${elements.length}/${MAX_EXPLORE_ELEMENTS}）`
+                    : `Stackable (${elements.length}/${MAX_EXPLORE_ELEMENTS})`}
+                </span>
+              </div>
+              {elements.length > 0 && (
+                <div className="mb-2 flex flex-wrap gap-1">
+                  {elements.map((el) => {
+                    const active = selectedElement?.elementIndex === el.elementIndex
+                    const kindLabel = getElementKindLabel(el.kind, isZh)
+                    return (
+                      <span
+                        key={`${el.startSurfaceIndex}-${el.endSurfaceIndex}`}
+                        className={`inline-flex items-center border text-[10px] font-medium transition-colors ${
+                          active
+                            ? isDark
+                              ? 'border-[#F080C0] bg-[#F080C0] text-[#141412]'
+                              : 'border-[#8B1E6B] bg-[#8B1E6B] text-white'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSelectSurface(el.startSurfaceIndex)}
+                          className="py-1 pl-2 pr-1"
+                          title={
+                            isZh
+                              ? `选择 #${el.elementIndex + 1} ${kindLabel}`
+                              : `Select #${el.elementIndex + 1} ${kindLabel}`
+                          }
+                        >
+                          #{el.elementIndex + 1} {kindLabel}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveElement(el)}
+                          className={`px-1 py-1 leading-none transition-opacity hover:opacity-70 ${
+                            active
+                              ? isDark
+                                ? 'text-[#141412]'
+                                : 'text-white'
+                              : 'text-[var(--text-muted)]'
+                          }`}
+                          title={isZh ? `移除 #${el.elementIndex + 1} ${kindLabel}` : `Remove #${el.elementIndex + 1} ${kindLabel}`}
+                          aria-label={
+                            isZh
+                              ? `移除第 ${el.elementIndex + 1} 组元件`
+                              : `Remove element ${el.elementIndex + 1}`
+                          }
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+              {stackButtons}
+            </div>
+
             {/* Lens Bend */}
-            {primarySurf && (
+            {selectedPrimarySurf && selectedElement && (
               <div>
                 <div className="mb-1 flex items-center justify-between text-[11px]">
                   <button
@@ -484,20 +658,43 @@ export function ExplorerSidebar({
                     onClick={() => onOpenConcept('radius')}
                     className="font-medium text-[var(--text-secondary)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
                   >
-                    {isZh ? '镜片弯度（凹 ↔ 平 ↔ 凸）' : 'Lens Shape (Concave ↔ Convex)'}
+                    {selectedElement.kind === 'mirror'
+                      ? isZh
+                        ? '反光镜曲率（凹 ↔ 平 ↔ 凸）'
+                        : 'Mirror Shape (Concave ↔ Flat ↔ Convex)'
+                      : isZh
+                        ? '镜片弯度（凹 ↔ 平 ↔ 凸）'
+                        : 'Lens Shape (Concave ↔ Convex)'}
+                    {elements.length > 1 && (
+                      <span className="no-underline ml-1 font-mono-num text-[10px] text-[var(--accent-vermilion)]">
+                        #{selectedElement.elementIndex + 1} {getElementKindLabel(selectedElement.kind, isZh)}
+                      </span>
+                    )}
                   </button>
                   <span className="font-mono-num font-semibold text-[var(--text-primary)]">
-                    {Math.abs(primaryCurv) < 0.0004
-                      ? isZh
-                        ? '平面'
-                        : 'Flat'
-                      : primaryCurv > 0
+                    {selectedElement.kind === 'mirror'
+                      ? Math.abs(selectedCurv) < 0.0004
                         ? isZh
-                          ? '凸透镜（聚光）'
-                          : 'Convex (Focus)'
-                        : isZh
-                          ? '凹透镜（发散）'
-                          : 'Concave (Spread)'}
+                          ? '平面镜'
+                          : 'Flat Mirror'
+                        : selectedCurv < 0
+                          ? isZh
+                            ? '凹面反光镜（聚光）'
+                            : 'Concave Mirror (Focus)'
+                          : isZh
+                            ? '凸面反光镜（发散）'
+                            : 'Convex Mirror (Spread)'
+                      : Math.abs(selectedCurv) < 0.0004
+                        ? isZh
+                          ? '平面'
+                          : 'Flat'
+                        : selectedCurv > 0
+                          ? isZh
+                            ? '凸透镜（聚光）'
+                            : 'Convex (Focus)'
+                          : isZh
+                            ? '凹透镜（发散）'
+                            : 'Concave (Spread)'}
                   </span>
                 </div>
                 <input
@@ -505,14 +702,24 @@ export function ExplorerSidebar({
                   min={-0.022}
                   max={0.022}
                   step={0.0005}
-                  value={Math.max(-0.022, Math.min(0.022, primaryCurv))}
+                  value={Math.max(-0.022, Math.min(0.022, selectedCurv))}
                   onChange={(e) => handleCurveChange(Number(e.target.value))}
                   className="bench-slider"
                 />
                 <div className="mt-1 flex justify-between text-[10px] text-[var(--text-muted)]">
-                  <span>{isZh ? '更凹（发散）' : 'Concave'}</span>
-                  <span>{isZh ? '平' : 'Flat'}</span>
-                  <span>{isZh ? '更凸（聚光）' : 'Convex'}</span>
+                  {selectedElement.kind === 'mirror' ? (
+                    <>
+                      <span>{isZh ? '更凹（聚光）' : 'Concave (Focus)'}</span>
+                      <span>{isZh ? '平面镜' : 'Flat'}</span>
+                      <span>{isZh ? '更凸（发散）' : 'Convex (Spread)'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{isZh ? '更凹（发散）' : 'Concave'}</span>
+                      <span>{isZh ? '平' : 'Flat'}</span>
+                      <span>{isZh ? '更凸（聚光）' : 'Convex'}</span>
+                    </>
+                  )}
                 </div>
               </div>
             )}
@@ -525,7 +732,7 @@ export function ExplorerSidebar({
                   onClick={() => onOpenConcept('bfl')}
                   className="font-medium text-[var(--text-secondary)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
                 >
-                  {isZh ? '移动屏幕位置（找最清晰点）' : 'Screen Position (Find Sharp Spot)'}
+                  {isZh ? '屏幕位置（找最清晰点）' : 'Screen Position (Find Sharp Spot)'}
                 </button>
                 <span className="font-mono-num font-semibold text-[var(--text-primary)]">
                   {Math.abs(lastSurf.thickness).toFixed(1)} mm
@@ -567,7 +774,7 @@ export function ExplorerSidebar({
             </div>
 
             {/* Friendly Materials */}
-            {firstOpticalIdx >= 0 && (
+            {selectedPrimarySurf && selectedElement && (
               <div className="border-t border-[var(--border-subtle)] pt-2.5">
                 <div className="mb-1.5 flex items-center justify-between text-[11px]">
                   <button
@@ -576,37 +783,50 @@ export function ExplorerSidebar({
                     className="font-medium text-[var(--text-secondary)] underline decoration-dotted underline-offset-4 hover:text-[var(--accent-vermilion)]"
                   >
                     {isZh ? '换一种镜片材料' : 'Swap Glass Material'}
+                    {elements.length > 1 && (
+                      <span className="ml-1 font-mono-num text-[10px] text-[var(--accent-vermilion)]">
+                        #{selectedElement.elementIndex + 1}
+                      </span>
+                    )}
                   </button>
                   <span className="font-mono-num text-[10px] text-[var(--text-muted)]">
-                    {localizeMaterialName(prescription.surfaces[firstOpticalIdx].material, locale)}
+                    {localizeMaterialName(selectedMaterial ?? 'AIR', locale)}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {FRIENDLY_MATERIALS.map((mat) => {
-                    const active = prescription.surfaces[firstOpticalIdx].material === mat.id
-                    return (
-                      <button
-                        key={mat.id}
-                        type="button"
-                        onClick={() => handleMaterialPick(mat.id)}
-                        className={`border px-2 py-1 text-[10px] font-medium transition-colors ${
-                          active
-                            ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
-                        }`}
-                      >
-                        {isZh ? mat.labelZh : mat.label}
-                      </button>
-                    )
-                  })}
-                </div>
+                {selectedElement.kind === 'mirror' ? (
+                  <p className="text-[10px] leading-relaxed text-[var(--text-muted)]">
+                    {isZh
+                      ? '金属全反射面 · 对蓝黄红光零色散'
+                      : 'Reflective mirror surface · Zero color dispersion across all colors'}
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1">
+                    {FRIENDLY_MATERIALS.map((mat) => {
+                      const active = selectedMaterial === mat.id
+                      return (
+                        <button
+                          key={mat.id}
+                          type="button"
+                          onClick={() => handleMaterialPick(mat.id)}
+                          className={`border px-2 py-1 text-[10px] font-medium transition-colors ${
+                            active
+                              ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]'
+                              : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {isZh ? mat.labelZh : mat.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
         )}
 
-        {/* 4. Light Beam Controls (Color + Width + Angle) */}
-        <div className="border border-[var(--border-subtle)] bg-[var(--bg-bench)] p-3 text-[11px]">
+        {/* 4. Light Beam Controls (Color + Width + Angle) — always flat and visible */}
+        <div className="border border-[var(--border-subtle)] bg-[var(--bg-bench)] p-2.5 text-[11px]">
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
@@ -695,39 +915,6 @@ export function ExplorerSidebar({
                 })}
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* 5. Quick Hands-On Lens Creation */}
-        <div>
-          <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            {isZh ? '自己放镜片试试' : 'Build Your Own'}
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => insertSimpleLens('convex')}
-              className="flex items-center justify-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-panel)] py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-            >
-              <Plus className="h-3 w-3 text-[var(--accent-primary)]" />
-              <span>{isZh ? '凸透镜' : 'Convex'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => insertSimpleLens('concave')}
-              className="flex items-center justify-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-panel)] py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-            >
-              <Plus className="h-3 w-3 text-[var(--accent-vermilion)]" />
-              <span>{isZh ? '凹透镜' : 'Concave'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectDiscovery('parabolic-telescope')}
-              className="flex items-center justify-center gap-1 border border-[var(--border-strong)] bg-[var(--bg-panel)] py-1.5 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
-            >
-              <Plus className="h-3 w-3 text-[var(--accent-amber)]" />
-              <span>{isZh ? '反光镜' : 'Mirror'}</span>
-            </button>
           </div>
         </div>
       </div>

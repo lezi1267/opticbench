@@ -1,5 +1,5 @@
 import { getGlassEntry } from './glasses'
-import { OpticalPrescription } from './types'
+import { OpticalMetrics, OpticalPrescription } from './types'
 
 /**
  * Export prescription to standard Zemax OpticStudio ASCII .zmx format
@@ -97,6 +97,93 @@ export function decodePrescriptionFromHash(encoded: string): OpticalPrescription
   } catch {
     return null
   }
+}
+
+export function buildShareUrl(
+  origin: string,
+  prescription: OpticalPrescription,
+  options?: { mode?: 'workbench' | 'explore'; publicSlug?: string | null }
+): string {
+  const mode = options?.mode ?? 'workbench'
+  const publicSlug = options?.publicSlug
+  if (publicSlug && mode !== 'explore') {
+    return `${origin}/share/${encodeURIComponent(publicSlug)}`
+  }
+  const hash = encodePrescriptionToHash(prescription)
+  if (mode === 'explore') {
+    return `${origin}/?mode=explore#s=${hash}`
+  }
+  return `${origin}/#s=${hash}`
+}
+
+export function resolveHashShareTarget(pathname: string, search: string): 'explore' | 'workbench' {
+  let mode: string | null = null
+  try {
+    mode = new URLSearchParams(search).get('mode')?.toLowerCase() ?? null
+  } catch {
+    mode = null
+  }
+  if (mode === 'explore' || mode === 'explorer' || mode === 'kids' || mode === 'k12') {
+    return 'explore'
+  }
+  if (pathname.startsWith('/explore')) return 'explore'
+  return 'workbench'
+}
+
+export function formatExportPlateFooter(
+  prescription: OpticalPrescription,
+  metrics: OpticalMetrics,
+  locale: 'en' | 'zh',
+  mode: 'workbench' | 'explore'
+): { titleLine: string; modeBadge: string; metricsLine: string; brandLine: string } {
+  const isZh = locale === 'zh'
+  const rawTitle = isZh && prescription.titleZh ? prescription.titleZh : prescription.title
+  const titleLine =
+    rawTitle && rawTitle.trim() ? rawTitle : isZh ? 'OpticBench 实验' : 'OpticBench Lab'
+  const modeBadge =
+    mode === 'explore' ? (isZh ? '探索模式' : 'Explore Mode') : isZh ? '工程模式' : 'Engineer Mode'
+
+  const rms = metrics.rmsSpotUm
+  const rmsStr = Number.isFinite(rms)
+    ? rms < 1000
+      ? `${rms.toFixed(rms < 10 ? 2 : 1)} µm`
+      : `${(rms / 1000).toFixed(2)} mm`
+    : '—'
+  const efflStr =
+    metrics.effl !== null && Number.isFinite(metrics.effl) ? `${metrics.effl.toFixed(1)} mm` : '—'
+  const fNumStr =
+    metrics.fNumber !== null && Number.isFinite(metrics.fNumber)
+      ? `F/${metrics.fNumber.toFixed(1)}`
+      : '—'
+  const lcaStr =
+    metrics.lcaMm !== null && Number.isFinite(metrics.lcaMm)
+      ? mode === 'explore'
+        ? `${Math.abs(metrics.lcaMm).toFixed(2)} mm`
+        : `${metrics.lcaMm.toFixed(3)} mm`
+      : '—'
+  const lsaStr =
+    metrics.lsaMm !== null && Number.isFinite(metrics.lsaMm) ? `${metrics.lsaMm.toFixed(3)} mm` : '—'
+  const tpStr = Number.isFinite(metrics.throughputPct)
+    ? `${Math.round(Math.min(100, Math.max(0, metrics.throughputPct)))}%`
+    : '—'
+
+  const epd = prescription.source.entrancePupilDiameter
+  const epdStr = Number.isFinite(epd) ? epd.toFixed(0) : '—'
+
+  const metricsLine =
+    mode === 'explore'
+      ? isZh
+        ? `焦距 ${efflStr} · 清晰度 ${rmsStr} · 彩虹色边 ${lcaStr} · 光束 ${epdStr} mm`
+        : `Focal Length ${efflStr} · Clarity ${rmsStr} · Rainbow Edge ${lcaStr} · Beam ${epdStr} mm`
+      : isZh
+        ? `EFFL ${efflStr} · ${fNumStr} · RMS ${rmsStr} · LCA ${lcaStr} · LSA ${lsaStr} · 透过率 ${tpStr}`
+        : `EFFL ${efflStr} · ${fNumStr} · RMS ${rmsStr} · LCA ${lcaStr} · LSA ${lsaStr} · Throughput ${tpStr}`
+
+  const brandLine = isZh
+    ? 'OpticBench · 3D 精确光学追踪'
+    : 'OpticBench · Exact 3D Snell Ray-Tracing'
+
+  return { titleLine, modeBadge, metricsLine, brandLine }
 }
 
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8') {

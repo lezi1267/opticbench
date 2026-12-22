@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, Download, FileCode2, FileSpreadsheet, Image as ImageIcon, Upload, X } from 'lucide-react'
 import { COPY, Locale } from '../i18n'
 import { StoredDesign } from '../lib/backend'
-import { downloadTextFile, encodePrescriptionToHash, exportToCsv, exportToZmx } from '../optics/io'
+import { buildShareUrl, downloadTextFile, exportToCsv, exportToZmx } from '../optics/io'
 import { OpticalPrescription } from '../optics/types'
 
 interface ShareExportModalProps {
@@ -14,6 +14,7 @@ interface ShareExportModalProps {
   onImportPrescription: (p: OpticalPrescription) => void
   onExportCompleted?: (kind: 'copy' | 'zmx' | 'csv' | 'json' | 'png') => void
   locale: Locale
+  mode?: 'workbench' | 'explore'
 }
 
 export function ShareExportModal({
@@ -24,7 +25,8 @@ export function ShareExportModal({
   onExportPng,
   onImportPrescription,
   onExportCompleted,
-  locale
+  locale,
+  mode = 'workbench'
 }: ShareExportModalProps) {
   const [copied, setCopied] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
@@ -32,13 +34,25 @@ export function ShareExportModal({
   const urlInputRef = useRef<HTMLInputElement | null>(null)
   const t = COPY[locale]
 
+  useEffect(() => {
+    if (!open) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, onClose])
+
   if (!open) return null
 
   const baseUrl = `${window.location.origin}`
-  const shareUrl =
-    activeCloudDesign && activeCloudDesign.is_public && !activeCloudDesign.id.startsWith('local-')
-      ? `${baseUrl}/share/${activeCloudDesign.slug}`
-      : `${baseUrl}/#s=${encodePrescriptionToHash(prescription)}`
+  const shareUrl = buildShareUrl(baseUrl, prescription, {
+    mode,
+    publicSlug:
+      activeCloudDesign && activeCloudDesign.is_public && !activeCloudDesign.id.startsWith('local-')
+        ? activeCloudDesign.slug
+        : null
+  })
 
   const safeSlug =
     prescription.title
@@ -104,7 +118,15 @@ export function ShareExportModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.share.title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+    >
       <div
         className="w-full max-w-lg border border-[var(--border-strong)] bg-[var(--bg-panel)] p-5 animate-reveal"
         style={{ boxShadow: 'var(--shadow-popover)' }}
@@ -126,7 +148,13 @@ export function ShareExportModal({
             {t.share.linkTitle}
           </div>
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-            {activeCloudDesign?.is_public ? t.share.linkDescCloud : t.share.linkDescLocal}
+            {mode === 'explore'
+              ? locale === 'zh'
+                ? '此无损光路链接将直接在探索模式打开当前实验，适合课堂分发，无需注册。'
+                : 'Opens this exact experiment directly in K-12 Explore Mode — ideal for classroom sharing with no sign-up.'
+              : activeCloudDesign?.is_public
+                ? t.share.linkDescCloud
+                : t.share.linkDescLocal}
           </p>
           <div className="mt-2 flex gap-2">
             <input

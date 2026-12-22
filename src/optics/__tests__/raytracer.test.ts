@@ -11,8 +11,11 @@ import {
   computeMtfAnalysis,
   computeParaxialProperties,
   computePostScreenRayEnd,
-  diffractionMtfAt
+  diffractionMtfAt,
+  findHitOpticalSurface,
+  surfaceSag
 } from '../raytracer'
+import type { OpticalSurface } from '../types'
 
 describe('OpticBench exact optical physics engine', () => {
   it('matches exact analytical thick-lens Lensmaker formula for EFFL and BFL', () => {
@@ -289,5 +292,178 @@ describe('OpticBench exact optical physics engine', () => {
         isMirrorSpace: false
       })
     ).toBeNull()
+  })
+
+  describe('findHitOpticalSurface (sag-aware curved surface picking)', () => {
+    const makeSurface = (overrides: Partial<OpticalSurface>): OpticalSurface => ({
+      id: 's',
+      label: 'Surface',
+      radius: null,
+      thickness: 10,
+      semiDiameter: 16,
+      conic: 0,
+      material: 'AIR',
+      ...overrides
+    })
+
+    it('hits the curved rim of a spherical lens where sag shifts the surface Z', () => {
+      const surfaces = [makeSurface({ radius: 40, semiDiameter: 16, material: 'N-BK7' })]
+      const surfaceZ = [0]
+      const rimY = 14
+      const sag = surfaceSag(40, 0, rimY)!
+      expect(sag).toBeGreaterThan(2)
+
+      // Right at the sagged surface location: hit
+      expect(
+        findHitOpticalSurface({
+          worldZ: sag,
+          worldY: rimY,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 1.5
+        })
+      ).toBe(0)
+
+      // At the vertex plane (z = 0) the same rim height is far from the sagged surface
+      expect(
+        findHitOpticalSurface({
+          worldZ: 0,
+          worldY: rimY,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 1.5
+        })
+      ).toBe(-1)
+
+      // Tolerance is inclusive at the boundary
+      expect(
+        findHitOpticalSurface({
+          worldZ: sag + 1.5,
+          worldY: rimY,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 1.5
+        })
+      ).toBe(0)
+    })
+
+    it('hits the curved rim of a parabolic mirror (conic k = -1)', () => {
+      const surfaces = [makeSurface({ radius: -200, conic: -1, semiDiameter: 22, material: 'MIRROR' })]
+      const surfaceZ = [0]
+      const rimY = 20
+      const sag = surfaceSag(-200, -1, rimY)!
+      // Parabolic mirror sags backwards (negative Z)
+      expect(sag).toBeLessThan(0)
+
+      expect(
+        findHitOpticalSurface({
+          worldZ: sag,
+          worldY: -rimY,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 2
+        })
+      ).toBe(0)
+
+      expect(
+        findHitOpticalSurface({
+          worldZ: sag - 2,
+          worldY: rimY,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 2
+        })
+      ).toBe(0)
+
+      expect(
+        findHitOpticalSurface({
+          worldZ: 0,
+          worldY: rimY,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 0.5
+        })
+      ).toBe(-1)
+    })
+
+    it('misses when the pointer is outside the semi-diameter (unless yPaddingMm covers it)', () => {
+      const surfaces = [makeSurface({ radius: null, semiDiameter: 16 })]
+      const surfaceZ = [0]
+
+      expect(
+        findHitOpticalSurface({
+          worldZ: 0,
+          worldY: 16.5,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 2
+        })
+      ).toBe(-1)
+
+      // yPaddingMm widens the acceptance band
+      expect(
+        findHitOpticalSurface({
+          worldZ: 0,
+          worldY: 16.5,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 2,
+          yPaddingMm: 1
+        })
+      ).toBe(0)
+    })
+
+    it('returns the closest surface and breaks exact ties in favor of the earlier surface', () => {
+      const surfaces = [
+        makeSurface({ radius: null, semiDiameter: 20 }),
+        makeSurface({ radius: null, semiDiameter: 20 }),
+        makeSurface({ radius: null, semiDiameter: 20 })
+      ]
+      const surfaceZ = [0, 10, 25]
+
+      // Closer to surface #2 (z = 10)
+      expect(
+        findHitOpticalSurface({
+          worldZ: 9,
+          worldY: 0,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 6
+        })
+      ).toBe(1)
+
+      // Exactly halfway between surface 0 (z = 0) and surface 1 (z = 10) -> earlier surface wins
+      expect(
+        findHitOpticalSurface({
+          worldZ: 5,
+          worldY: 0,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 6
+        })
+      ).toBe(0)
+
+      // No surface within tolerance
+      expect(
+        findHitOpticalSurface({
+          worldZ: 18,
+          worldY: 0,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 2
+        })
+      ).toBe(-1)
+
+      // Non-finite pointer coordinates never hit
+      expect(
+        findHitOpticalSurface({
+          worldZ: Number.NaN,
+          worldY: 0,
+          surfaces,
+          surfaceZ,
+          zToleranceMm: 6
+        })
+      ).toBe(-1)
+    })
   })
 })
