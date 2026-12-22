@@ -5,10 +5,10 @@
 </p>
 
 <p align="center">
-  <a href="https://amplify-gen2.d1x27r6y9lxo3y.amplifyapp.com">
+  <a href="https://opticbench.amplify.app">
     <img src="https://img.shields.io/badge/Live%20Demo-Launch%20OpticBench-C84B31?style=for-the-badge" alt="Live Demo" />
   </a>
-  <a href="https://amplify-gen2.d1x27r6y9lxo3y.amplifyapp.com/?mode=explore">
+  <a href="https://opticbench.amplify.app/?mode=explore">
     <img src="https://img.shields.io/badge/K--12%20Explore-Try%20Interactive%20Lab-15293E?style=for-the-badge" alt="K-12 Explore Mode" />
   </a>
   <a href="https://github.com/lezi1267/opticbench/releases/tag/v1.0.1">
@@ -22,9 +22,9 @@
   </a>
 </p>
 
-> **Live App:** https://amplify-gen2.d1x27r6y9lxo3y.amplifyapp.com · **K-12 Explore Mode:** https://amplify-gen2.d1x27r6y9lxo3y.amplifyapp.com/?mode=explore
-> **Stack:** Vite 8 + React 19 + TypeScript + Tailwind CSS v4 · **AWS Amplify** (Cognito Auth + AppSync GraphQL + DynamoDB + Hosting CDN)
-> **Hackathon Track:** `#social-good` (AWS "Amplify Your Ideas" Hackathon) · **Running Cost:** `$0.00 / month` (AWS Free Tier)
+> **Live App (Amplify Gen 3):** https://opticbench.amplify.app · **K-12 Explore Mode:** https://opticbench.amplify.app/?mode=explore
+> **Stack:** Vite 8 + React 19 + TypeScript + Tailwind CSS v4 · **AWS Amplify Gen 3** (Managed Hosting CDN + Managed PostgreSQL 17 with RLS + Better Auth + PostgREST Data API)
+> **Hackathon Track:** `#social-good` (AWS "Amplify Your Ideas" Hackathon) · **Running Cost:** `$0.00 / month` (Amplify Gen 3 Basic Plan)
 
 **OpticBench** brings real, physically exact optical engineering out of expensive Windows-only desktop CAD licenses and into a free, instant, zero-install browser laboratory for **K-12 students, science classrooms, university optics courses, and engineers worldwide**.
 
@@ -63,68 +63,74 @@
 
 Learning real lens design is traditionally caught between two extremes:
 - **Oversimplified thin-lens applets** that hide glass dispersion, spherical aberration, edge thickness, and compound design trade-offs; and
-- **Desktop optical CAD suites** (like Zemax OpticStudio) that cost thousands of dollars per seat, require Windows, and overwhelm beginners with unguided spreadsheets.
+- **Desktop optical CAD suites** (like Zemax OpticStudio) costing `$5,000+` per seat or `$500–$2,000` physical optics benches that under-resourced classrooms cannot afford.
 
-OpticBench closes that gap with **60 fps exact 3D physics**, a disciplined scientific **Optical Monograph & Drafting Plate** interface, full **English / 中文** localization, and cloud persistence & remixing on AWS Amplify:
+| Dimension | Traditional School Optics Bench | Desktop Optical CAD | **OpticBench (Amplify Gen 3)** |
+|---|---|---|---|
+| Cost per classroom | `$500–$2,000` hardware + fragile lenses | `$3,000–$5,000+` / seat (Windows-only) | **`$0.00 / month`** (MIT open-source) |
+| Hardware & Network | Physical lab room required | High-end Windows PC | **Any browser / Chromebook; 100% client-side 60 fps + offline sandbox fallback** |
+| Physics Accuracy | Real glass, hard to quantify aberrations | Exact 3D Snell + MTF + DLS | **Exact 3D conic Snell + 21 glasses + physical MTF + 11 ms LM-DLS** |
+| Classroom Reach | Fixed physical kits | Steep specialist jargon | **Dual Mode (`Explore` K-12 + `Engineer`), bilingual `EN`/`中文`, `/?mode=explore#s=...` share links** |
 
 ### 1. Exact 3D Optical Physics Engine (`src/optics/`)
 - **Exact Conic Ray–Surface Intersection:** Solves $z(r) = \frac{c r^2}{1 + \sqrt{1 - (1+k)c^2 r^2}}$ with Spencer–Murty vertex selection and Citardauq root stability, exact 3D vector Snell refraction & mirror reflection, Total Internal Reflection (TIR), and aperture vignetting checks.
 - **Real Fraunhofer Chromatic Dispersion:** Traces **F (486.1 nm)**, **d (587.6 nm)**, and **C (656.3 nm)** wavelengths across **21 materials** (`AIR`, `MIRROR`, plus 19 Schott/special optical glasses, crystals & polymers including `N-BK7`, `N-SF5`, `N-SK16`, `N-F2`, `N-FK51A`, `CaF2`, `Fused Silica`, `N-KZFS4`, `N-SF6`, `N-LASF9`, `PMMA`, `Polycarbonate`, plus continuous custom $n_d / V_d$ Cauchy glass).
 - **Synchronous Browser LM-DLS Optimizer:** True **Levenberg–Marquardt Damped Least-Squares (DLS)** optimizer with uniform 2D circular pupil residual vectors, EFFL/LCA operands, finite-difference Jacobians, partial-pivoting Gaussian elimination, and Zemax-style **`MNEG` / `MNCA` physical edge-thickness & air-gap constraints** — converging to textbook Coddington best-form bending in **~11 ms** with **Before/After Ghost Ray Overlay**.
 
-### 2. Optical Drafting Workbench & 4 Diagnostic Plates
-- **Blank Optical Bench & Preset Library:** Opens onto an uncluttered archival vellum drafting bench (`#F5F2EB`, plus dark mode) with 1-click element insertion (`+ Singlet`, `+ Doublet`, `+ Mirror`, `+ Surface`), ISO 10110 diagonal glass hatching, and **8 built-in prescriptions** (5 engineering presets + 3 K-12 models).
-- **Multi-Field Ray Coloring & Caustic Zoom:** Configure custom field angles (`-45°..+45°`), distinguish off-axis bundles by field color, and zoom directly into the focal caustic.
+### 2. Interactive Optical Drafting Workbench & 4 Diagnostic Plates
+- **Direct Manipulation Canvas:** Drag the **Image Plane / Screen** directly left and right with **emerald magnetic detent** onto the real minimum-RMS **Best Focus** caret (`bestFocusZ`), toggle **Post-Screen dashed rays** (`localStorage` persisted), click curved surfaces with sag-aware hit-testing, and undo/redo up to **50 steps** (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`).
+- **Optical Monograph Drafting Plate:** Warm archival vellum default theme (`#F5F2EB`, plus dark observatory theme), ISO 10110 diagonal glass hatching, multi-field ray coloring (`-45°..+45°`), caustic focus zoom, and **8 built-in prescriptions**.
 - **4 Synchronized Diagnostic Plates (`AnalysisDock`):**
   1. **Spot Diagram** — Airy diffraction disk overlay + interactive **`All / F / d / C`** wavelength filter.
   2. **Physical MTF Curve** — Exact circular-aperture diffraction-limit reference + polychromatic tangential/sagittal MTF (`50 / 100 / 200 lp/mm`).
   3. **Transverse Ray Fan** — Pupil-coordinate ray aberration plot.
-  4. **Interactive Abbe Glass Map** — Click any glass on the $n_d$ vs. $V_d$ diagram to assign it directly to the active lens surface.
-- **Open Interoperability:** Export industry-standard **Zemax `.zmx`**, **CSV**, **JSON**, **PNG**, or share prescriptions losslessly via URL hash.
+  4. **Interactive Abbe Glass Map** — Click any glass on the $n_d$ vs. $V_d$ diagram with a live **Glass Specification Card** to assign materials directly to the active surface.
+- **Classroom & Engineering Interoperability:** Export industry-standard **Zemax `.zmx`**, **CSV**, **JSON**, **annotated PNG lab plates** (with live optical telemetry title-block footer), or lossless share URLs (`/#s=...` and `/?mode=explore#s=...`).
 
 ### 3. Dual-Audience Learning Experience (`EN` / `中文`)
-- **Engineer Workbench:** Zemax-style Lens Data Editor (LDE) with Vernier fine-tuner, a strictly sequenced **8-Step Guided Telescope Project** (shown contextually on matching presets), and **6 Deterministically Physics-Graded Optical Labs** (Focus Finder, Coddington Bending, Fraunhofer Doublet, Fast F/1.5 Aspheric, Parabolic Mirror, Fluorite Apochromat).
-- **Explore Mode (`/?mode=explore`):** Dedicated left-rail K-12 laboratory with isolated bench state, plain-language metrics (`Focal Length`, `Clarity`, `Rainbow Edge`), a **Live Physics Storyteller**, **6 everyday optical models** — including a **physically exact Nearsighted Eye + Concave Eyeglasses Simulator** (`RETINA` plane focus shift) — and **5 Junior Optics Explorer Missions**.
-- **19 Bilingual (`EN` / `中文`) Concept Cards:** Click any optical term (`EFFL`, `BFL`, `F/#`, `RMS`, `Airy`, `LCA`, `LSA`, `Conic k`, `Abbe Vd`, `MTF`, etc.) for an everyday analogy, formal explanation, equation, and hands-on tip, with persisted language preference across the entire app.
+- **Explore Mode (`/?mode=explore`):** Isolated K-12 laboratory featuring plain-language metrics (`Focal Length`, `Clarity`, `Rainbow Edge`), a **Live Physics Storyteller**, **6 everyday optical models** (including a **physically exact Nearsighted Eye + Concave Eyeglasses Simulator**), **multi-element bench stacking** (stack up to 6 convex/concave lenses and mirrors with whole-element highlight), **5 Junior Optics Explorer Missions**, and direct classroom sharing links (`/?mode=explore#s=...`).
+- **Engineer Workbench:** Zemax-style Lens Data Editor (LDE) with Vernier fine-tuner, a strictly sequenced **8-Step Guided Telescope Project**, and **6 Deterministically Physics-Graded Optical Labs**.
+- **19 Bilingual (`EN` / `中文`) Concept Cards:** Click any optical term for an everyday analogy, formal explanation, equation, and hands-on tip, protected with `notranslate` so browsers never mangle physics nomenclature.
 
 ---
 
-## Architecture
+## Architecture (AWS Amplify Gen 3)
 
-OpticBench runs its full-stack live deployment on **AWS Amplify Gen 2** (`amplify/` + `amplify.yml`) with zero-config **Local Sandbox** fallback when signed out or running locally. The repository also includes the **AWS Amplify Gen 3 Managed PostgreSQL RLS schema & cross-user verification script** (`migrations/20261211132000_init_opticbench.sql`, `scripts/check-rls.mjs`).
+OpticBench runs end-to-end on **AWS Amplify Gen 3** (`amplify.jsonc` + `migrations/20261211132000_init_opticbench.sql`) on the `$0.00/mo` **Basic Plan** (`us-east-2`), built with the **AWS Agent Toolkit (`aws-amplify` skill)**. When running offline or locally without cloud credentials, it degrades gracefully into a zero-config **Local Sandbox** mode.
 
 ```mermaid
 flowchart LR
   subgraph Client["Browser Client (Vite 8 + React 19 + TypeScript + Tailwind v4)"]
-    Bench["High-DPI 2D Optical Drafting Plate\n(ISO 10110 Hatching · Field Coloring · Zoom)"]
-    Engine["Pure TS Exact 3D Ray-Tracing Engine\n(Conic Snell · Physical MTF · LM-DLS Solver)"]
-    Learn["Dual Mode (Workbench + Explore)\n6 Labs · 8-Step Project · 19 Bilingual Cards"]
-    SDK["aws-amplify v6 Client\n(Graceful Local Sandbox Fallback)"]
+    Bench["High-DPI 2D Optical Drafting Plate\n(ISO 10110 Hatching · Drag-Screen Snap · Post-Screen Rays)"]
+    Engine["Pure TS Exact 3D Ray-Tracing Engine\n(Conic Snell · Physical MTF · 11 ms LM-DLS Solver)"]
+    Learn["Dual Mode (Workbench + K-12 Explore)\nMulti-Element Stacking · 6 Labs · 19 Bilingual Cards"]
+    SDK["@aws-amplifygen3/backend-client-js\n(Graceful Local Sandbox Fallback)"]
   end
 
-  subgraph AWS["AWS Amplify Gen 2 (us-east-2 · Free Tier)"]
-    Host["Amplify Hosting CDN\n(amplify.yml · dist/ SPA)"]
-    Auth["Amazon Cognito\n(User Pool + Guest Identity Pool)"]
-    API["AWS AppSync GraphQL API\n(amplify/data/resource.ts)"]
-    DB[("Amazon DynamoDB\nOwner-Private: OpticalDesign · DesignSnapshot · ChallengeProgress\nPublic Read: PublicDesign Gallery")]
-    Auth --> API --> DB
+  subgraph AWS["AWS Amplify Gen 3 (us-east-2 · Basic Free Plan)"]
+    Host["Managed CDN Hosting + Default WAF\n(amplify.jsonc · dist/ · spa_fallback: /index.html)"]
+    Auth["Managed Auth (/auth · Better Auth)\nEmail & Password Sign-Up / Sign-In"]
+    Data["PostgREST Data API (/rest)"]
+    DB[("Managed PostgreSQL 17 + Strict RLS\noptical_designs · design_snapshots\nchallenge_progress · increment_fork_count()")]
+    Auth --> Data --> DB
   end
 
   Host --> Client
   SDK --> Auth
-  SDK --> API
+  SDK --> Data
 ```
 
-### Security Model
-- **Strict Private/Public Separation (`amplify/data/resource.ts`):** `OpticalDesign`, `DesignSnapshot`, and `ChallengeProgress` enforce `allow.owner()` via Cognito `userPool` — anonymous visitors and other signed-in users can never read or mutate private benches.
-- **Dedicated Community Gallery Table:** Only explicitly published designs are written to `PublicDesign` (`allow.owner()`, `allow.authenticated().to(['read'])`, `allow.guest().to(['read'])`).
-- **Gen 3 PostgreSQL RLS Blueprint:** `migrations/20261211132000_init_opticbench.sql` implements equivalent per-operation PostgreSQL Row Level Security policies (`(select auth.uid())`, explicit `GRANT`s, `WITH CHECK`, and `SECURITY DEFINER set search_path = ''`), verified via `scripts/check-rls.mjs`.
+### Security Model (PostgreSQL Row Level Security)
+- **Strict Per-Operation RLS (`migrations/20261211132000_init_opticbench.sql`):** All user tables (`optical_designs`, `design_snapshots`, `challenge_progress`) store `owner_id text not null default auth.uid() references auth."user"(id) on delete cascade`, enable RLS explicitly, wrap `(select auth.uid())` in every policy (both `USING` and `WITH CHECK` on `UPDATE`), and grant minimum privileges (`anon` receives zero write grants).
+- **Safe Community Fork Counter:** `public.increment_fork_count(uuid)` is scoped with `SECURITY DEFINER set search_path = ''`, granted only to `authenticated`, checks `(select auth.uid()) is not null`, and updates only rows where `is_public = true`.
+- **Verified Cross-User Isolation (`scripts/check-rls.mjs`):** Authenticated end-to-end against our Amplify Gen 3 `preview` backend with two separate users + anonymous client:
+  `{ aSeesPriv: 1, bSeesPriv: 0, anonSeesPriv: 0, anonSeesPub: 1, bUpdateA: 0 } RLS OK`.
 
 ---
 
-## Verified Optical Physics Benchmarks (`npm test`)
+## Verified Optical Physics & UX Benchmarks (`pnpm test`)
 
-All optical physics, geometry manufacturability, MTF accuracy, walkthrough state transitions, K-12 models, and Chinese localization completeness are verified by **27/27 passing Vitest tests** (`src/optics/__tests__/`):
+All optical physics, geometry manufacturability, MTF accuracy, Explore stacking, direct sharing/PNG footer formatting, undo/redo history, walkthrough state transitions, K-12 models, and bilingual localization are verified by **74/74 passing Vitest tests** across **7 test suites** (`src/optics/__tests__/`):
 
 | Test Suite / Benchmark | Verification Target | OpticBench Result | Status |
 |---|---|---|:---:|
@@ -134,72 +140,81 @@ All optical physics, geometry manufacturability, MTF accuracy, walkthrough state
 | Coddington Best-Form Singlet (`LM-DLS`) | Thin-lens optimum $q \approx 0.74$ | Converges to $q \approx 0.72$, `RMS < 36 µm` | PASS |
 | Fraunhofer Achromatic Doublet (`N-BK7` + `N-SF5`) | `EFFL ≈ 100 mm`, `|LCA| < 0.25 mm` | `LCA ≈ 0.000 mm`, `RMS < 35 µm` | PASS |
 | Physical Diffraction & Polychromatic MTF | Exact circular aperture MTF at `50 lp/mm` | Matches analytical diffraction MTF & lens ordering | PASS |
-| MNEG / MNCA Geometry & Collision Audit | All 8 presets + optimized Cooke Triplet | Glass edge `>= 0.7 mm`, air gap `>= 0.45 mm`, zero crossover | PASS |
-| 6 Physics-Graded Labs + 8-Step Project + K-12 + i18n | Deterministic physics pass & full `EN`/`中文` coverage | **4 test files · 27/27 tests passing** | PASS |
+| MNEG / MNCA Geometry, Post-Screen & Hit-Testing | All 8 presets + optimized Cooke Triplet | Positive edge thickness, zero crossover, exact sag hit-test | PASS |
+| Explore Stacking (`exploreBuilder.test.ts` · 19 tests) | Up to 6 stacked lenses/mirrors + Cassegrain + removal | Positive edge guards & reflective-space handling | PASS |
+| Share URL, PNG Footer & Undo/Redo (`io.test.ts` · 15, `history.test.ts` · 7) | `/?mode=explore#s=...` round-trip, telemetry footer, 50-step stack | **7 test files · 74/74 tests passing** | PASS |
 
 ---
 
 ## Quick Start (Local Development)
 
 ### Prerequisites
-- **Node.js 22+** (tested on Node 22 and Node 24)
-- **npm** or **pnpm**
+- **Node.js 22.12+** (tested on Node 22 and Node 24)
+- **pnpm 10+** (or `npm`)
+- **AWS CLI v2** (optional, only for deploying your own Amplify Gen 3 instance)
 
 ### Install, Test, Build & Run
 ```bash
 git clone https://github.com/lezi1267/opticbench.git
 cd opticbench
 
-# Install dependencies (works with either npm or pnpm)
-npm install
+# Install dependencies cleanly via pnpm
+pnpm install --frozen-lockfile
 
-# Run all 27 Vitest physics, MTF, K-12, walkthrough & i18n tests
-npm test
+# Run all 74 optical physics, Explore, share/export, history, walkthrough & i18n tests
+pnpm test
 
 # Type-check & build production bundle (dist/)
-npm run typecheck
-npm run build
+pnpm run typecheck
+pnpm run build
 
 # Start local dev server (works immediately in zero-config Local Sandbox mode)
-npm run dev
+pnpm run dev
 ```
 
-> No cloud credentials or `.env` file are required to run OpticBench locally — when `amplify_outputs.json` is absent, the app automatically runs in **Local Sandbox** mode with full ray tracing, optimization, labs, `.zmx` export, and browser `localStorage` persistence.
+> No cloud credentials or `.env` file are required to run OpticBench locally — when `AMPLIFY_BACKEND_URL` / `AMPLIFY_BACKEND_PUBLISHABLE_KEY` are unset, the app runs seamlessly in **Local Sandbox** mode with full ray tracing, optimization, labs, `.zmx`/PNG export, and browser `localStorage` persistence.
 
 ---
 
-## Deploying Your Own AWS Amplify Full-Stack Instance
+## Deploying Your Own AWS Amplify Gen 3 Instance
 
-### Option A: AWS Amplify Gen 2 (Current Live Deployment)
-1. **Local Cloud Sandbox (optional):**
+1. **Install the AWS Agent Toolkit Amplify Skill (optional for AI-assisted ops):**
    ```bash
-   npx ampx sandbox
+   aws agent-toolkit add-skill --skill-name aws-amplify
    ```
-   This provisions temporary Cognito + AppSync + DynamoDB resources in your AWS account and writes a gitignored `amplify_outputs.json` automatically read by `src/lib/amplifyConfig.ts`.
-2. **Production CI/CD Hosting:**
-   - Fork this repository and connect your branch (`main`) in the **AWS Amplify Console**.
-   - Amplify automatically detects [`amplify.yml`](amplify.yml), deploys [`amplify/backend.ts`](amplify/backend.ts) via `npx ampx pipeline-deploy`, builds `dist/`, and serves the SPA globally over HTTPS.
-
-### Option B: AWS Amplify Gen 3 PostgreSQL Blueprint
-When deploying to an AWS account with Amplify Gen 3 quotas enabled, apply the PostgreSQL + RLS schema in [`migrations/20261211132000_init_opticbench.sql`](migrations/20261211132000_init_opticbench.sql) and verify cross-user isolation with [`scripts/check-rls.mjs`](scripts/check-rls.mjs).
+2. **Authenticate & Create the App (reads [`amplify.jsonc`](amplify.jsonc) & [`migrations/`](migrations/)):**
+   ```bash
+   aws login
+   aws amplifygen3 create --name opticbench
+   ```
+3. **Deploy to `preview` first (provisions Managed Postgres, applies SQL migrations, builds `dist/`):**
+   ```bash
+   aws amplifygen3 deploy --app opticbench --logs
+   ```
+4. **Verify Cross-User RLS on `preview` (never run against production):**
+   Export `AMPLIFY_BACKEND_URL`, `AMPLIFY_BACKEND_PUBLISHABLE_KEY` (from `aws amplifygen3 deployment get`), and a throwaway `CHECK_LOGIN_PASSWORD`, run `node scripts/check-rls.mjs`, then delete the printed test users with `aws amplifygen3 backend user delete --app opticbench --env preview --email <email> --yes`.
+5. **Deploy to `production`:**
+   ```bash
+   aws amplifygen3 deploy --app opticbench --env production --logs
+   ```
 
 ---
 
 ## Repository Structure
 
 ```text
-├── amplify/                  # AWS Amplify Gen 2 backend (Cognito Auth + AppSync/DynamoDB Data)
-├── docs/                     # Design system (DESIGN.md), demo script & Builder Center article
-├── migrations/               # PostgreSQL Row Level Security SQL blueprint (Amplify Gen 3)
+├── amplify.jsonc             # AWS Amplify Gen 3 declarative config (build, SPA fallback, Auth)
+├── migrations/               # Managed PostgreSQL 17 schema & strict Row Level Security SQL
 ├── scripts/                  # Automated cross-user RLS verification script (check-rls.mjs)
+├── docs/                     # Design system (DESIGN.md), demo script & Builder Center article
 ├── src/
 │   ├── optics/               # Pure TypeScript optical engine (raytracer, LM-DLS optimizer, glasses,
-│   │                         # presets, challenges, walkthrough, glossary, .zmx I/O, Vitest tests)
+│   │                         # presets, exploreBuilder, history, challenges, walkthrough, io, 74 tests)
 │   ├── components/           # Drafting Canvas, Lens Data Editor, AnalysisDock (Spot/MTF/Fan/Abbe),
 │   │                         # Explore Sidebar, Guided Labs, Community Gallery, Auth & Export modals
-│   ├── lib/                  # Amplify configuration & cloud/local-sandbox persistence layer
-│   └── i18n.ts               # Full English & Chinese localization dictionary
-├── amplify.yml               # AWS Amplify Hosting full-stack CI/CD build spec
+│   ├── lib/                  # @aws-amplifygen3/backend-client-js adapter + Local Sandbox fallback
+│   └── i18n.ts               # Complete English & Chinese localization dictionary
+├── pnpm-workspace.yaml       # Supply-chain overrides & esbuild build-script allowlist
 ├── CONTRIBUTING.md           # Contribution & physics testing guidelines
 └── LICENSE                   # MIT License
 ```

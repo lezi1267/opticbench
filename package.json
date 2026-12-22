@@ -3,9 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "OpticBench — Open-source interactive browser optical ray-tracing laboratory (exact 3D conic Snell physics, physical MTF, LM-DLS optimizer & AWS Amplify full-stack)",
+  "description": "OpticBench — Open-source interactive browser optical ray-tracing laboratory (exact 3D conic Snell physics, physical MTF, LM-DLS optimizer & AWS Amplify Gen 3 full-stack)",
   "license": "MIT",
-  "homepage": "https://amplify-gen2.d1x27r6y9lxo3y.amplifyapp.com",
+  "homepage": "https://opticbench.amplify.app",
   "repository": {
     "type": "git",
     "url": "https://github.com/lezi1267/opticbench.git"
@@ -36,21 +36,17 @@
     "typecheck": "tsc -b --noEmit"
   },
   "dependencies": {
-    "aws-amplify": "^6.22.3",
+    "@aws-amplifygen3/backend-client-js": "^1.0.0",
     "lucide-react": "^1.90.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@aws-amplify/backend": "^1.25.1",
-    "@aws-amplify/backend-cli": "^1.10.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "aws-cdk-lib": "^2.279.0",
-    "constructs": "^10.8.1",
     "tailwindcss": "^4.3.5",
     "typescript": "7.0.2",
     "vite": "^8.4.2",

@@ -1,0 +1,33 @@
+{
+  // AWS Amplify Gen 3 application configuration for OpticBench
+  "name": "opticbench",
+  "deploy": {
+    "install": "pnpm install --frozen-lockfile",
+    "build": "pnpm run build",
+    "output_directory": "dist"
+  },
+  "spa_fallback": "/index.html",
+  "backend": {
+    "auth": {
+      "appName": "OpticBench",
+      "emailAndPassword": {
+        "enabled": true,
+        "minPasswordLength": 8
+      }
+    }
+  },
+  "env": {
+    "preview": {},
+    "production": {
+      "backend": {
+        "auth": {
+          "appName": "OpticBench",
+          "emailAndPassword": {
+            "enabled": true,
+            "minPasswordLength": 8
+          }
+        }
+      }
+    }
+  }
+}

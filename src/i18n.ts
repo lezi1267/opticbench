@@ -404,6 +404,17 @@ export function localizeBackendError(err: string, locale: Locale): string {
     'Invalid email or password.': '邮箱或密码错误，请重新输入。',
     'No account found with this email. Try signing up instead.': '未找到该邮箱对应的账号，请先注册。',
     'An account with this email already exists. Try signing in instead.': '该邮箱已注册账号，请直接登录。',
+    'Password must be at least 8 characters long.': '密码长度须至少为 8 位字符。',
+    'Unable to reach the Amplify backend right now. Local bench remains fully usable.':
+      '当前暂时无法连接 Amplify 云端，本地实验台仍可正常使用。',
+    'The cloud database is waking up. Please retry in a few seconds.':
+      '云端数据库正在唤醒，请几秒后重试。',
+    'Permission denied by Row Level Security policy. Please sign in.':
+      '当前未通过数据库行级安全（RLS）校验，请先登录账号。',
+    'Write rejected by database policy or duplicate slug. Please retry.':
+      '写入被数据库策略拒绝或链接标识重复，请稍后重试。',
+    'Account created! Please check your email if verification is enabled, or try signing in.':
+      '账号已创建！如开启了邮箱验证请查收邮件，或直接尝试登录。',
     'Password must be at least 8 characters and include uppercase, lowercase, number, and symbol.':
       '密码须至少 8 位，并同时包含大写字母、小写字母、数字和符号。',
     'Incorrect verification code. Please check your email and try again.': '验证码不正确，请核对邮件后重试。',

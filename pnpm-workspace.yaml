@@ -1,0 +1,5 @@
+allowBuilds:
+  esbuild: true
+overrides:
+  '@aws-sdk/credential-providers': '3.1194.0'
+  '@aws-sdk/token-providers': '3.1194.0'
