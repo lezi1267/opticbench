@@ -4,7 +4,7 @@
 > **Live Application (Amplify Gen 3):** https://opticbench.amplify.app
 > **K-12 Explore Mode Direct Link:** https://opticbench.amplify.app/?mode=explore
 > **GitHub Repository:** https://github.com/lezi1267/opticbench
-> **3-Minute Demo Video:** `[INSERT 3-MINUTE DEMO VIDEO URL HERE]`
+> **3-Minute Demo Video (1080p, 02:40):** https://github.com/lezi1267/opticbench/releases/tag/v2.0.0 (Direct MP4: https://github.com/lezi1267/opticbench/releases/download/v2.0.0/OpticBench_Demo_1080p.mp4)
 > **Monthly Operating Cost:** **\$0.00 / month** (AWS Amplify Gen 3 Basic Plan, `us-east-2`)
 
 ---
