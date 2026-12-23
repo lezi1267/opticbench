@@ -79,7 +79,7 @@ Learning real lens design is traditionally caught between two extremes:
 
 ### 2. Interactive Optical Drafting Workbench & 4 Diagnostic Plates
 - **Direct Manipulation Canvas:** Drag the **Image Plane / Screen** directly left and right with **emerald magnetic detent** onto the real minimum-RMS **Best Focus** caret (`bestFocusZ`), toggle **Post-Screen dashed rays** (`localStorage` persisted), click curved surfaces with sag-aware hit-testing, and undo/redo up to **50 steps** (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z`).
-- **Optical Monograph Drafting Plate:** Warm archival vellum default theme (`#F5F2EB`, plus dark observatory theme), ISO 10110 diagonal glass hatching, multi-field ray coloring (`-45°..+45°`), caustic focus zoom, and **8 built-in prescriptions**.
+- **Optical Monograph Drafting Plate:** Warm archival vellum default theme (`#F5F2EB`, plus dark observatory theme), ISO 10110 diagonal glass hatching, multi-field ray coloring (`-45°..+45°`), caustic focus zoom, and **11 built-in engineering & K-12 prescriptions**.
 - **4 Synchronized Diagnostic Plates (`AnalysisDock`):**
   1. **Spot Diagram** — Airy diffraction disk overlay + interactive **`All / F / d / C`** wavelength filter.
   2. **Physical MTF Curve** — Exact circular-aperture diffraction-limit reference + polychromatic tangential/sagittal MTF (`50 / 100 / 200 lp/mm`).
@@ -88,7 +88,7 @@ Learning real lens design is traditionally caught between two extremes:
 - **Classroom & Engineering Interoperability:** Export industry-standard **Zemax `.zmx`**, **CSV**, **JSON**, **annotated PNG lab plates** (with live optical telemetry title-block footer), or lossless share URLs (`/#s=...` and `/?mode=explore#s=...`).
 
 ### 3. Dual-Audience Learning Experience (`EN` / `中文`)
-- **Explore Mode (`/?mode=explore`):** Isolated K-12 laboratory featuring plain-language metrics (`Focal Length`, `Clarity`, `Rainbow Edge`), a **Live Physics Storyteller**, **6 everyday optical models** (including a **physically exact Nearsighted Eye + Concave Eyeglasses Simulator**), **multi-element bench stacking** (stack up to 6 convex/concave lenses and mirrors with whole-element highlight), **5 Junior Optics Explorer Missions**, and direct classroom sharing links (`/?mode=explore#s=...`).
+- **Explore Mode (`/?mode=explore`):** Isolated K-12 laboratory featuring plain-language metrics (`Focal Length`, `Clarity`, `Rainbow Edge`), a **Live Physics Storyteller**, **8 everyday optical models** (including physically exact **Nearsighted Eye + Concave Glasses**, **Farsighted / Reading Glasses**, **Door Peephole**, and **Projector Condenser** models), **multi-element bench stacking** (stack up to 6 convex/concave lenses and mirrors with whole-element highlight), **5 Junior Optics Explorer Missions**, and direct classroom sharing links (`/?mode=explore#s=...`).
 - **Engineer Workbench:** Zemax-style Lens Data Editor (LDE) with Vernier fine-tuner, a strictly sequenced **8-Step Guided Telescope Project**, and **6 Deterministically Physics-Graded Optical Labs**.
 - **19 Bilingual (`EN` / `中文`) Concept Cards:** Click any optical term for an everyday analogy, formal explanation, equation, and hands-on tip, protected with `notranslate` so browsers never mangle physics nomenclature.
 
@@ -130,7 +130,7 @@ flowchart LR
 
 ## Verified Optical Physics & UX Benchmarks (`pnpm test`)
 
-All optical physics, geometry manufacturability, MTF accuracy, Explore stacking, Gallery search/anonymous publishing, direct sharing/PNG footer formatting, undo/redo history, walkthrough state transitions, K-12 models, and bilingual localization are verified by **88/88 passing Vitest tests** across **8 test suites** (`src/optics/__tests__/`):
+All optical physics, geometry manufacturability, MTF accuracy, Explore stacking, Gallery search/anonymous publishing, direct sharing/PNG footer formatting, undo/redo history, walkthrough state transitions, K-12 models, and bilingual localization are verified by **93/93 passing Vitest tests** across **8 test suites** (`src/optics/__tests__/`):
 
 | Test Suite / Benchmark | Verification Target | OpticBench Result | Status |
 |---|---|---|:---:|
@@ -140,9 +140,9 @@ All optical physics, geometry manufacturability, MTF accuracy, Explore stacking,
 | Coddington Best-Form Singlet (`LM-DLS`) | Thin-lens optimum $q \approx 0.74$ | Converges to $q \approx 0.72$, `RMS < 36 µm` | PASS |
 | Fraunhofer Achromatic Doublet (`N-BK7` + `N-SF5`) | `EFFL ≈ 100 mm`, `|LCA| < 0.25 mm` | `LCA ≈ 0.000 mm`, `RMS < 35 µm` | PASS |
 | Physical Diffraction & Polychromatic MTF | Exact circular aperture MTF at `50 lp/mm` | Matches analytical diffraction MTF & lens ordering | PASS |
-| MNEG / MNCA Geometry, Post-Screen & Hit-Testing | All 8 presets + optimized Cooke Triplet | Positive edge thickness, zero crossover, exact sag hit-test | PASS |
+| MNEG / MNCA Geometry, Post-Screen & Hit-Testing | All 11 built-in presets + optimized Cooke Triplet | Positive edge thickness, zero crossover, exact sag hit-test | PASS |
 | Explore Stacking (`exploreBuilder.test.ts` · 19 tests) | Up to 6 stacked lenses/mirrors + Cassegrain + removal | Positive edge guards & reflective-space handling | PASS |
-| Share URL, Gallery Filter, PNG Footer & Undo/Redo (`io` · 15, `galleryFilter` · 14, `history` · 7) | `/?mode=explore#s=...` round-trip, glass/author search, anonymous display, 50-step stack | **8 test files · 88/88 tests passing** | PASS |
+| Share URL, Gallery Filter, PNG Footer & Undo/Redo (`io` · 15, `galleryFilter` · 14, `history` · 7) | `/?mode=explore#s=...` round-trip, glass/author search, anonymous display, 50-step stack | **8 test files · 93/93 tests passing** | PASS |
 
 ---
 
@@ -161,7 +161,7 @@ cd opticbench
 # Install dependencies cleanly via pnpm
 pnpm install --frozen-lockfile
 
-# Run all 88 optical physics, Explore, Gallery, share/export, history, walkthrough & i18n tests
+# Run all 93 optical physics, Explore, Gallery, share/export, history, walkthrough & i18n tests
 pnpm test
 
 # Type-check & build production bundle (dist/)
@@ -209,7 +209,7 @@ pnpm run dev
 ├── docs/                     # Design system (DESIGN.md), demo script & Builder Center article
 ├── src/
 │   ├── optics/               # Pure TypeScript optical engine (raytracer, LM-DLS optimizer, glasses,
-│   │                         # presets, exploreBuilder, history, challenges, walkthrough, io, 74 tests)
+│   │                         # presets, exploreBuilder, history, challenges, walkthrough, io, 93 tests)
 │   ├── components/           # Drafting Canvas, Lens Data Editor, AnalysisDock (Spot/MTF/Fan/Abbe),
 │   │                         # Explore Sidebar, Guided Labs, Community Gallery, Auth & Export modals
 │   ├── lib/                  # @aws-amplifygen3/backend-client-js adapter + Local Sandbox fallback
