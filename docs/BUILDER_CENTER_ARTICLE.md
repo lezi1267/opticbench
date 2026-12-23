@@ -36,6 +36,9 @@ OpticBench bridges K-12 classrooms and university optics labs inside one app:
 - **K-12 Explore Mode (`/?mode=explore`):** Plain-language metrics (`Focal Length`, `Clarity`, `Rainbow Edge`), a **Live Physics Storyteller**, **8 everyday optical models** (including physically exact **Nearsighted Eye + Concave Glasses**, **Farsighted / Reading Glasses**, **Door Peephole**, and **Projector Condenser** models), **multi-element stacking** (combine up to 6 convex/concave lenses & mirrors with whole-element highlighting), direct **canvas screen-dragging with emerald magnetic snap** onto the real minimum-RMS **Best Focus** caret, and **5 Junior Optics Explorer Missions**.
 - **University / Engineer Workbench:** Full Zemax-style Lens Data Editor with 50-step Undo/Redo, sag-aware curved-surface hit-testing, a strictly sequenced **8-Step Guided Telescope Project**, **6 Deterministically Physics-Graded Optical Labs**, and **19 Bilingual (`EN` / `中文`) One-Click Concept Popovers** with everyday analogies.
 
+![OpticBench K-12 Explore Mode — Nearsighted Eye & Concave Glasses Simulator](https://raw.githubusercontent.com/lezi1267/opticbench/main/docs/screenshots/explore-myopia.png)
+*K-12 Explore Mode (`/?mode=explore`): exact 3D Snell refraction snaps blurry nearsighted rays sharply back onto the retina with 8 interactive everyday models, post-screen dashed rays, and multi-lens stacking.*
+
 ---
 
 ## 3. The "Aha!" Moment
@@ -49,6 +52,9 @@ We replaced it with a true **Levenberg–Marquardt Damped Least-Squares (LM-DLS)
 - On-axis **RMS spot radius collapsed from `144.31 µm` to `32.86 µm`**;
 - On a Fraunhofer `N-BK7 + N-SF5` doublet, LM-DLS locked `EFFL = 100.00 mm`, collapsed longitudinal chromatic aberration to **`LCA = 0.000 mm`**, and dropped `RMS` to **`7.82 µm`**, leaving dashed **ghost rays** behind so students literally watch chromatic blur disappear.
 
+![Synchronous Browser LM-DLS Auto-Optimization with Before/After Ghost Ray Overlay](https://raw.githubusercontent.com/lezi1267/opticbench/main/docs/screenshots/workbench-dls-ghost.png)
+*Synchronous in-browser LM-DLS optimization on a starter Crown + Flint doublet: RMS spot collapses from `92.5 µm` to `4.5 µm` (`LCA = 0.004 mm`) in milliseconds while dashed before/after ghost rays show the physics unfold.*
+
 A second "aha!" came during live K-12 usability testing: students noticed the paraxial focus marker sat several millimeters behind the visual ray waist on steep lenses due to spherical aberration. Aligning the **Best Focus** caret (`▲`) to exact minimum-RMS `bestFocusZ`—matching both Auto-Focus and the canvas screen-drag magnetic detent—instantly resolved the confusion and made spherical aberration visually teachable by simply stopping down the aperture slider.
 
 All **93 automated Vitest checks across 8 suites** (`raytracer.test.ts`, `exploreBuilder.test.ts`, `io.test.ts`, `galleryFilter.test.ts`, `history.test.ts`, `k12.test.ts`, `walkthrough.test.ts`, and `i18n.test.ts`) verify analytical textbook accuracy down to `< 1e-6 mm` on thick-lens Lensmaker formulas, exact zero spherical/chromatic aberration on a `k = -1` parabolic mirror, physical MTF accuracy, retina-plane myopia & hyperopia correction (`RMS 1596 → 223 µm`), positive edge-thickness manufacturability across all 11 built-in presets and optimized multi-element lenses, multi-element Explore stacking, gallery search & privacy-preserving anonymous publishing, and lossless classroom URL round-trips.
@@ -57,27 +63,8 @@ All **93 automated Vitest checks across 8 suites** (`raytracer.test.ts`, `explor
 
 ## 4. Architecture & AWS Agent Toolkit (`aws-amplify` Skill) Proof
 
-```mermaid
-flowchart LR
-  subgraph Client["Browser Client (Vite 8 + React 19 + TS + Tailwind v4)"]
-    Bench["Optical Monograph Drafting Canvas\n(ISO 10110 Hatching · Drag-Screen Snap · Post-Screen Rays)"]
-    Engine["Pure TS Exact 3D Conic Ray-Tracer\n+ Physical MTF + 11 ms LM-DLS Solver"]
-    Learn["Dual Mode (Workbench + K-12 Explore)\nMulti-Element Stacking · 6 Labs · 19 Bilingual Cards"]
-    SDK["@aws-amplifygen3/backend-client-js"]
-  end
-
-  subgraph AWS["AWS Amplify Gen 3 (us-east-2 · Basic Free Plan)"]
-    Host["Managed CDN Hosting + Default WAF\n(dist/ + spa_fallback: /index.html)"]
-    Auth["Managed Auth (/auth · Better Auth)"]
-    Data["PostgREST Data API (/rest)"]
-    DB[("Managed PostgreSQL 17 + Strict RLS\noptical_designs · design_snapshots\nchallenge_progress · increment_fork_count()")]
-    Auth --> Data --> DB
-  end
-
-  Host --> Client
-  SDK --> Auth
-  SDK --> Data
-```
+![OpticBench Full-Stack Architecture on AWS Amplify Gen 3](https://raw.githubusercontent.com/lezi1267/opticbench/main/docs/screenshots/architecture-gen3.png)
+*End-to-end AWS Amplify Gen 3 architecture: client-side 60 fps exact 3D optical engine paired with Managed Global CDN Hosting + Default WAF, Managed Auth (Better Auth), PostgREST Data API, and Managed PostgreSQL 17 with strict Row Level Security at `$0.00 / month`.*
 
 ### How the AWS Agent Toolkit (`aws-amplify` Skill) Accelerated & Hardened Development
 
@@ -96,6 +83,9 @@ We installed and actively used the official **AWS Agent Toolkit** (`aws agent-to
    ```
    automatically deleted all test rows and purged test accounts via `aws amplifygen3 backend user delete --app opticbench --env preview --yes`, and only then promoted to `production` (`https://opticbench.amplify.app`, `194ms` Vite build, `28s` total deploy).
 6. **Zero-Bypass Supply-Chain Resolution (`pnpm-workspace.yaml`):** When Amplify Gen 3's pnpm v12 cloud builder enforced its 24-hour `minimumReleaseAge` supply-chain policy against freshly published transitive `@aws-sdk/*@3.1195.0` packages and `esbuild` build scripts, we configured `pnpm-workspace.yaml` (`allowBuilds: { esbuild: true }` + `overrides` pinning to the 4-day-old `3.1194.0` release) so `pnpm install --frozen-lockfile` passed all supply-chain policies cleanly in `947 ms`.
+
+![Live AWS Amplify Gen 3 Community & Reference Optics Library](https://raw.githubusercontent.com/lezi1267/opticbench/main/docs/screenshots/community-gallery-gen3.png)
+*Live Community & Reference Optics Library synced with AWS Amplify Gen 3 Managed PostgreSQL 17 — featuring Cassegrain Two-Mirror Telescope, Fluorite ED Apochromat, and K-12 Nearsighted Eye plates ready to inspect or fork in one click.*
 
 ---
 
